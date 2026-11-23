@@ -48,6 +48,15 @@ class FeedEndpoint extends RestController {
 	const MAX_SLUG_LENGTH = 100;
 
 	/**
+	 * Feedrules keys that hold one value per attribute-mapping row
+	 * (parallel arrays zipped by row key).
+	 *
+	 * @since 8.0.46
+	 * @var string[]
+	 */
+	const MAPPING_ROW_KEYS = array( 'mattributes', 'prefix', 'type', 'attributes', 'default', 'suffix', 'output_type', 'limit' );
+
+	/**
 	 * Cut a slug base so it plus a `-N` suffix stays within MAX_SLUG_LENGTH.
 	 *
 	 * @since 8.0.32
@@ -714,6 +723,58 @@ class FeedEndpoint extends RestController {
 	}
 
 	/**
+	 * Re-key the attribute-mapping parallel arrays to 0..n-1, keeping row order.
+	 *
+	 * Feeds saved by 7.x (a row deleted in its editor) can store row keys
+	 * with a gap, e.g. `0–10, 12–19`. The engine walks rows by key and is
+	 * unaffected, but PHP JSON-encodes a gapped array as an OBJECT, so a
+	 * client reading `mattributes` as an array saw no rows and the editor
+	 * showed "No attributes yet" (CBT-874). Every column is re-keyed by the
+	 * SAME `mattributes` key list so each row's prefix, suffix, output type
+	 * and command stay with it; values stored for keys with no
+	 * `mattributes` row are dropped (they never render). Response-only:
+	 * the stored option is not rewritten here — the next save writes dense
+	 * arrays anyway (build_feedrules_from_form).
+	 *
+	 * @since 8.0.46
+	 *
+	 * @param array $rules Feedrules.
+	 * @return array Feedrules with dense mapping arrays.
+	 */
+	public static function dense_mapping_rows( array $rules ): array {
+		if ( ! isset( $rules['mattributes'] ) || ! is_array( $rules['mattributes'] ) || empty( $rules['mattributes'] ) ) {
+			return $rules;
+		}
+
+		$keys = array_keys( $rules['mattributes'] );
+		if ( range( 0, count( $keys ) - 1 ) === $keys ) {
+			return $rules;
+		}
+
+		foreach ( self::MAPPING_ROW_KEYS as $column ) {
+			if ( ! isset( $rules[ $column ] ) || ! is_array( $rules[ $column ] ) ) {
+				continue;
+			}
+
+			$dense = array();
+			foreach ( $keys as $key ) {
+				if ( array_key_exists( $key, $rules[ $column ] ) ) {
+					$dense[] = $rules[ $column ][ $key ];
+				} elseif ( 'type' === $column ) {
+					$dense[] = 'attribute';
+				} elseif ( 'output_type' === $column ) {
+					$dense[] = array( '1' );
+				} else {
+					$dense[] = '';
+				}
+			}
+			$rules[ $column ] = $dense;
+		}
+
+		return $rules;
+	}
+
+	/**
 	 * Get a single feed by option_id or slug.
 	 *
 	 * @since 8.0.0
@@ -735,6 +796,12 @@ class FeedEndpoint extends RestController {
 		// the field reads correctly and the next save stores it clean.
 		if ( isset( $config['feedrules']['default'] ) && is_array( $config['feedrules']['default'] ) ) {
 			$config['feedrules']['default'] = array_map( array( Sanitizer::class, 'restore_text' ), $config['feedrules']['default'] );
+		}
+
+		// A 7.x feed can keep a gap in its row keys (CBT-874); hand every
+		// REST reader (editor, MCP agents) one dense list per column.
+		if ( isset( $config['feedrules'] ) && is_array( $config['feedrules'] ) ) {
+			$config['feedrules'] = self::dense_mapping_rows( $config['feedrules'] );
 		}
 
 		return $this->success( $config );
