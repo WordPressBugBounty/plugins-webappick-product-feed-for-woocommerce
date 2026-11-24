@@ -97,7 +97,7 @@ class ProPricing {
 	);
 
 	/**
-	 * Prices bundled with this release (webappick.com, 2026-09-30): used until
+	 * Prices bundled with this release (webappick.com, 2026-11-24): used until
 	 * webappick.com has answered once. [ price, regular price ].
 	 *
 	 * @var array<string,array<string,array{0:float,1:float}>>
@@ -105,15 +105,15 @@ class ProPricing {
 	const BUILTIN = array(
 		'single' => array(
 			'year' => array( 119, 119 ),
-			'life' => array( 599, 749 ),
+			'life' => array( 375, 749 ),
 		),
 		'five'   => array(
 			'year' => array( 199, 199 ),
-			'life' => array( 879, 1099 ),
+			'life' => array( 550, 1099 ),
 		),
 		'ten'    => array(
 			'year' => array( 229, 229 ),
-			'life' => array( 1279, 1599 ),
+			'life' => array( 800, 1599 ),
 		),
 	);
 

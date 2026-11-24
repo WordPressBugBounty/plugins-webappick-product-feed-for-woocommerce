@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.1
 Requires PHP: 7.4
-Stable tag: 8.0.46
+Stable tag: 8.0.47
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,14 +492,16 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.47 =
+* Fix: the Black Friday + Cyber Monday banner shows the Lifetime plan at its real sale price ($749 → $375). It no longer takes the deal off a price that is already reduced.
+
 = Version 8.0.46 =
 * Fix: feeds created with CTX Feed 7.x that showed "No attributes yet" in the feed editor show every attribute row again. The generated feed files were never affected.
 
-= Version 8.0.45 =
-* New: a Black Friday + Cyber Monday sale banner in the CTX Feed side panel and the WordPress dashboard widget, until November 30. No coupon needed. Hide it with the ctxfeed_show_sale_campaign filter.
-* Fix: new Admarkt feeds list every product image (featured and gallery), not only the featured image.
-
 == Upgrade Notice ==
+
+= 8.0.47 =
+Fixes the Black Friday banner showing the wrong (double-discounted) Lifetime price. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.46 =
 Fixes the feed editor showing "No attributes yet" for some feeds created with CTX Feed 7.x. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

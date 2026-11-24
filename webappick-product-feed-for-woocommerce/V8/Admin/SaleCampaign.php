@@ -162,10 +162,17 @@ final class SaleCampaign {
 	}
 
 	/**
-	 * Today's Single Site prices with the deal's percentage off, rounded to
-	 * whole units like the landing page ($749 → $375, $119 → $71).
+	 * Today's Single Site deal prices, rounded to whole units like the
+	 * landing page ($749 → $375, $119 → $71).
+	 *
+	 * When webappick.com already sells the plan below its regular price,
+	 * that sale IS the deal: show regular → today's price as-is. Taking the
+	 * deal's percentage off an already-discounted price showed Lifetime at
+	 * $375 → $188 once the store published the sale (CBT-877). Only a plan
+	 * with no sale on the store gets the percentage.
 	 *
 	 * @since 8.0.45
+	 * @since 8.0.47 Uses the store's own sale price when there is one (CBT-877).
 	 *
 	 * @return array<string,array{was:string,price:string,save:string}> Keyed year|life; [] when unknown.
 	 */
@@ -179,11 +186,24 @@ final class SaleCampaign {
 			if ( ! isset( $payload['tiers']['single'][ $mode ]['price'] ) ) {
 				return array();
 			}
-			$now          = (float) $payload['tiers']['single'][ $mode ]['price'];
+			$row      = $payload['tiers']['single'][ $mode ];
+			$now      = (float) $row['price'];
+			$regular  = isset( $row['regular'] ) ? (float) $row['regular'] : $now;
+			$currency = $payload['currency'] ?? array();
+
+			if ( $regular > $now ) {
+				// The store already runs the sale: never discount it twice.
+				$was  = $regular;
+				$sale = $now;
+			} else {
+				$was  = $now;
+				$sale = (float) round( $now * ( 100 - self::PERCENT[ $deal ] ) / 100 );
+			}
+
 			$out[ $mode ] = array(
-				'was'   => self::format( $now, $payload['currency'] ?? array() ),
-				'price' => self::format( round( $now * ( 100 - self::PERCENT[ $deal ] ) / 100 ), $payload['currency'] ?? array() ),
-				'save'  => self::format( $now - round( $now * ( 100 - self::PERCENT[ $deal ] ) / 100 ), $payload['currency'] ?? array() ),
+				'was'   => self::format( $was, $currency ),
+				'price' => self::format( $sale, $currency ),
+				'save'  => self::format( $was - $sale, $currency ),
 			);
 		}
 

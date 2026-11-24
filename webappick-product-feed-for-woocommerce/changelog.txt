@@ -1,6 +1,10 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.45 =
+* New: a Black Friday + Cyber Monday sale banner in the CTX Feed side panel and the WordPress dashboard widget, until November 30. No coupon needed. Hide it with the ctxfeed_show_sale_campaign filter.
+* Fix: new Admarkt feeds list every product image (featured and gallery), not only the featured image.
+
 = Version 8.0.44 =
 * Change: CTX Feed now requires WordPress 6.6 or newer. The admin pages use the React that ships with WordPress instead of bundling their own copy, so they load faster. On an older WordPress the CTX Feed page says to update WordPress instead of showing a blank screen.
 * Fix: the plugin header no longer repeats the "Tested up to" WordPress version; readme.txt keeps it.
