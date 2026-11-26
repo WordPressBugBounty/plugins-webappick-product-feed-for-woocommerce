@@ -3,9 +3,9 @@ Contributors: wahid0003, webappick
 Donate link: https://webappick.com
 Tags: woocommerce, product feed, google shopping, facebook Catalog, google listings
 Requires at least: 6.6
-Tested Up To: 7.1
+Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.47
+Stable tag: 8.0.48
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,13 +492,18 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.48 =
+* New: System status shows "Feed Generation Memory". It warns when a feed ran out of memory, came close to its limit, or runs on a schedule with less than 256 MB, and says how to raise the limit.
+* Fix: a feed run that hits the PHP memory limit is retried with a smaller batch even when another plugin's crash handler runs out of memory too.
+* New: sites with an active CTX Feed Pro licence see the Black Friday + Cyber Monday lifetime upgrade offer, until November 30.
+
 = Version 8.0.47 =
 * Fix: the Black Friday + Cyber Monday banner shows the Lifetime plan at its real sale price ($749 → $375). It no longer takes the deal off a price that is already reduced.
 
-= Version 8.0.46 =
-* Fix: feeds created with CTX Feed 7.x that showed "No attributes yet" in the feed editor show every attribute row again. The generated feed files were never affected.
-
 == Upgrade Notice ==
+
+= 8.0.48 =
+Adds a System status check that warns when a feed run is short of memory. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.47 =
 Fixes the Black Friday banner showing the wrong (double-discounted) Lifetime price. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

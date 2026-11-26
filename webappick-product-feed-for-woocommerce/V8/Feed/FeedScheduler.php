@@ -24,6 +24,7 @@ use CTXFeed\V8\Core\Config;
 use CTXFeed\V8\Core\FeatureGate;
 use CTXFeed\V8\Core\Logger;
 use CTXFeed\V8\Product\ProductQuery;
+use CTXFeed\V8\Status\MemoryHealth;
 use CTXFeed\V8\Status\ProState;
 use CTXFeed\V8\Status\UpdateWaitNotice;
 use CTXFeed\V8\Utility\FeedLogger;
@@ -117,6 +118,15 @@ class FeedScheduler {
 	const MAX_BATCH_RETRIES = 5;
 
 	/**
+	 * Memory set aside for the shutdown guard (bytes) — enough to queue a
+	 * retry and write one option in a process that hit its memory limit.
+	 *
+	 * @since 8.0.48
+	 * @var int
+	 */
+	const SHUTDOWN_RESERVE_BYTES = 1048576;
+
+	/**
 	 * Seconds between checks while a run waits for the plugin stack to load
 	 * (CBT-807). Filter `ctxfeed_update_wait_delay`, clamped to 30–300: at 0
 	 * the re-queued copy is due at once and Action Scheduler claims it again
@@ -204,6 +214,35 @@ class FeedScheduler {
 	 * @var array{feed_name:string,offset:int,batch_size:int,total:int,attempt:int,run:string}|null
 	 */
 	private $in_flight_batch = null;
+
+	/**
+	 * A step in progress that is not a queued batch (product selection, the
+	 * synchronous fast path, finalization), for the memory record (CBT-880).
+	 * Still set at shutdown when the request died inside it.
+	 *
+	 * @since 8.0.48
+	 * @var array{feed_name:string,step:string}|null
+	 */
+	private $in_flight_step = null;
+
+	/**
+	 * Whether the last in-flight batch that died was queued again with a
+	 * smaller size (read by the memory record, CBT-880).
+	 *
+	 * @since 8.0.48
+	 * @var bool
+	 */
+	private $dead_batch_retried = false;
+
+	/**
+	 * Memory set aside for the shutdown guard: released first thing, so a
+	 * process that died ON the memory limit can still queue its retry and
+	 * leave its record (CBT-880).
+	 *
+	 * @since 8.0.48
+	 * @var string|null
+	 */
+	private $shutdown_reserve = null;
 
 	/**
 	 * Per-run batch cursor: only one process may start each batch (CBT-735).
@@ -655,6 +694,12 @@ class FeedScheduler {
 		// here and ALWAYS releases the site-wide generation lock. Without this,
 		// a failure before the sync try-block would leave the lock stuck for its
 		// full 600s TTL and reject every other feed as already-locked.
+		$this->in_flight_step = array(
+			'feed_name' => $feed_name,
+			'step'      => 'selection',
+		);
+		$this->register_fatal_guard();
+
 		try {
 			return $this->run_generation( $feed_name, $config, $trigger );
 		} catch ( \Throwable $e ) {
@@ -675,6 +720,8 @@ class FeedScheduler {
 
 			// Re-throw so the REST caller still gets the real error message.
 			throw $e;
+		} finally {
+			$this->in_flight_step = null;
 		}
 	}
 
@@ -798,7 +845,11 @@ class FeedScheduler {
 		// Sweep the previous engine's temp files for this feed before writing
 		// anything — a leftover V5 body file can be gigabytes (#68942).
 		$this->purge_legacy_temp_files( $feed_name );
-		$total = $query->get_total_count( $config );
+		$peak_before = memory_get_peak_usage( true );
+		$total       = $query->get_total_count( $config );
+		$this->note_selection_memory( $feed_name, $trigger, (float) $peak_before );
+		// Selection is over; the synchronous fast path sets its own step.
+		$this->in_flight_step = null;
 
 		// Auto-calculate initial batch size based on server limits. @implements FEED-FRD-11.1.
 		$auto_batch_size = 200; // Fallback if no BatchCalculator.
@@ -905,6 +956,11 @@ class FeedScheduler {
 			if ( '' !== $run && ! $this->cursor()->claim( $feed_name, $run, 0 ) ) {
 				$run = '';
 			}
+
+			$this->in_flight_step = array(
+				'feed_name' => $feed_name,
+				'step'      => 'batch',
+			);
 
 			$finalizing = false;
 			$result     = array();
@@ -2381,7 +2437,78 @@ class FeedScheduler {
 			return;
 		}
 		$this->shutdown_guard_registered = true;
-		register_shutdown_function( array( $this, 'on_batch_shutdown' ) );
+		// Loaded now: a process that died on its memory limit must not have to
+		// load a class file first (CBT-880).
+		class_exists( MemoryHealth::class );
+		$this->shutdown_reserve = str_repeat( 'x', self::SHUTDOWN_RESERVE_BYTES );
+		// First on WordPress's `shutdown` hook: PHP skips every remaining
+		// shutdown function once one of them runs out of memory, and
+		// WooCommerce's fatal logger — registered long before this — does just
+		// that in a process that died on its limit (CBT-880). The plain
+		// shutdown function stays for work that starts after that hook.
+		if ( function_exists( 'add_action' ) ) {
+			add_action( 'shutdown', array( $this, 'on_process_shutdown' ), PHP_INT_MIN, 0 );
+		}
+		register_shutdown_function( array( $this, 'on_process_shutdown' ) );
+	}
+
+	/**
+	 * Remember how much memory the product selection of a run reached
+	 * (CBT-880): the process peak when the selection raised it, else the
+	 * current usage — an earlier peak in this process (another feed's batch)
+	 * is not this selection's.
+	 *
+	 * @since 8.0.48
+	 *
+	 * @param string $feed_name   Feed slug.
+	 * @param string $trigger     'manual' or 'scheduled'.
+	 * @param float  $peak_before Process peak before the selection (bytes).
+	 * @return void
+	 */
+	private function note_selection_memory( string $feed_name, string $trigger, float $peak_before ): void {
+		if ( ! class_exists( MemoryHealth::class ) ) {
+			return;
+		}
+		$peak = (float) memory_get_peak_usage( true );
+		MemoryHealth::record_run( $feed_name, $trigger, $peak > $peak_before ? $peak : (float) memory_get_usage( true ) );
+	}
+
+	/**
+	 * Shutdown callback: the batch recovery first, then the memory record for
+	 * the status page. Public only because it is a shutdown callback.
+	 *
+	 * @since 8.0.48
+	 *
+	 * @param array|null $last_error Injected error for tests; defaults to the
+	 *                               request's real error_get_last().
+	 * @return void
+	 */
+	public function on_process_shutdown( ?array $last_error = null ): void {
+		$this->shutdown_reserve = null;
+
+		$batch = $this->in_flight_batch;
+		$step  = $this->in_flight_step;
+		if ( null === $batch && null === $step ) {
+			return; // Everything finished (or was caught) — nothing died.
+		}
+		$this->in_flight_step = null;
+
+		$last = ( null === $last_error ) ? error_get_last() : $last_error;
+		if ( null !== $batch ) {
+			$this->on_batch_shutdown( $last );
+		}
+
+		// A hung-up or exited request leaves an older warning or nothing; only
+		// PHP's own memory fatal is recorded.
+		if ( ! is_array( $last ) || ! isset( $last['type'] ) || E_ERROR !== $last['type'] || ! class_exists( MemoryHealth::class, false ) ) {
+			return;
+		}
+
+		if ( null !== $batch ) {
+			MemoryHealth::record_failure( (string) $batch['feed_name'], 'batch', $last, $this->dead_batch_retried );
+			return;
+		}
+		MemoryHealth::record_failure( (string) $step['feed_name'], (string) $step['step'], $last, false );
 	}
 
 	/**
@@ -2402,7 +2529,8 @@ class FeedScheduler {
 		if ( null === $batch ) {
 			return; // Batch completed (or was caught) — nothing died.
 		}
-		$this->in_flight_batch = null;
+		$this->in_flight_batch    = null;
+		$this->dead_batch_retried = false;
 
 		// Only act on a genuine fatal — not a clean exit that happened to leave
 		// the flag set (defensive; in practice an unfinished batch means a fatal).
@@ -2416,6 +2544,7 @@ class FeedScheduler {
 
 		try {
 			if ( $this->maybe_schedule_batch_retry( $batch['feed_name'], $batch['offset'], $batch['batch_size'], $batch['total'], $batch['attempt'], $reason, (string) ( $batch['run'] ?? '' ) ) ) {
+				$this->dead_batch_retried = true;
 				return;
 			}
 			// Retries exhausted — mark the run failed so it doesn't hang.
@@ -2964,6 +3093,12 @@ class FeedScheduler {
 			) + FeedManager::WAIT_DEFAULTS
 		);
 
+		$this->in_flight_step = array(
+			'feed_name' => $feed_name,
+			'step'      => 'finalize',
+		);
+		$this->register_fatal_guard();
+
 		try {
 			$this->generator->finalize( $feed_name );
 		} catch ( \Throwable $e ) {
@@ -2989,6 +3124,8 @@ class FeedScheduler {
 			$this->fail_generation( $feed_name, 0, $e );
 			$this->end_wait( $feed_name, $waited, false );
 			return;
+		} finally {
+			$this->in_flight_step = null;
 		}
 
 		// The progress record's waiting keys went with the 'finalizing' write.

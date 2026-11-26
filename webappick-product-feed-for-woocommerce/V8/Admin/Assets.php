@@ -235,6 +235,8 @@ class Assets {
 			'pro_pricing'   => ProPricing::snapshot(),
 			// Black Friday + Cyber Monday 2026 slider (CBT-876): false hides it.
 			'sale_campaign' => (bool) apply_filters( 'ctxfeed_show_sale_campaign', true ),
+			// Licence plan for the Lifetime upgrade slide (CBT-882).
+			'sale_plan'     => class_exists( SaleCampaign::class ) ? SaleCampaign::plan() : 'single',
 		);
 
 		// What an unset Shipping/Tax country scope means on this site (the

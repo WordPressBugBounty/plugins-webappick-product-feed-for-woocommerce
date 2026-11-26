@@ -13,6 +13,7 @@
 namespace CTXFeed\V8\API;
 
 use CTXFeed\V8\Status\LegacyPro;
+use CTXFeed\V8\Status\MemoryHealth;
 use CTXFeed\V8\Utility\Ascii;
 // Exit if accessed directly.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -532,6 +533,13 @@ class StatusEndpoint extends RestController {
 		$items[]    = $this->item( 'Batch Sizing', 'success', 'Automatic (adaptive)' );
 		$query_type = isset( $settings['products_query_type'] ) ? (string) $settings['products_query_type'] : 'default';
 		$items[]    = $this->item( 'Product Query Type', 'success', $query_type );
+
+		// Memory of the real feed runs (often a background process with its own
+		// limit, so this request's limit says nothing about it) — CBT-880.
+		if ( class_exists( MemoryHealth::class ) ) {
+			$memory  = MemoryHealth::report();
+			$items[] = $this->item( 'Feed Generation Memory', $memory['status'], $memory['message'] );
+		}
 
 		// Multi-language environment.
 		$is_multilang = class_exists( 'SitePress' )

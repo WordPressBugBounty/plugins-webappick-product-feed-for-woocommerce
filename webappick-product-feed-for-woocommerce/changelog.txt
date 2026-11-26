@@ -1,6 +1,9 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.46 =
+* Fix: feeds created with CTX Feed 7.x that showed "No attributes yet" in the feed editor show every attribute row again. The generated feed files were never affected.
+
 = Version 8.0.45 =
 * New: a Black Friday + Cyber Monday sale banner in the CTX Feed side panel and the WordPress dashboard widget, until November 30. No coupon needed. Hide it with the ctxfeed_show_sale_campaign filter.
 * Fix: new Admarkt feeds list every product image (featured and gallery), not only the featured image.

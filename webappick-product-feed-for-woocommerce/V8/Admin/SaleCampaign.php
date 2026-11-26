@@ -8,7 +8,7 @@
  * loads no script): Lifetime first (50% off), Subscription (CTX Feed Pro
  * yearly, 40% off) and the Bundle (CTX Feed Pro + Challan Pro + Disco Pro,
  * up to 60% off, with the three plugin logos). There is no coupon: every link opens the landing page. Sites with an active Pro licence
- * see the Bundle slide only. The banner disappears by itself after
+ * see the Lifetime upgrade (CBT-882) and the Bundle. The banner disappears by itself after
  * 2026-11-30 23:59:59 Asia/Dhaka, the landing page's deadline. The admin
  * right rail shows the same deals (BlackFridayOfferCard.jsx).
  *
@@ -47,7 +47,19 @@ final class SaleCampaign {
 	const PERCENT = array(
 		'subscription' => 40,
 		'lifetime'     => 50,
+		'upgrade'      => 50,
 		'bundle'       => 60,
+	);
+
+	/**
+	 * Licence product ids per plan (Pro's LicenseManager::PRODUCT_IDS).
+	 *
+	 * @since 8.0.48
+	 */
+	const PLAN_PRODUCTS = array(
+		'single' => array( '106128', '45660', '63687' ),
+		'five'   => array( '106132', '45659', '63686' ),
+		'ten'    => array( '106133', '45658', '63685' ),
 	);
 
 	/**
@@ -132,8 +144,8 @@ final class SaleCampaign {
 	}
 
 	/**
-	 * The slides to show: all three deals, Lifetime first, or the Bundle only
-	 * when licensed (owner, 2026-11-17).
+	 * The slides to show: all three deals, Lifetime first; licensed sites get
+	 * the Lifetime upgrade, then the Bundle (owner, 2026-11-25).
 	 *
 	 * @since 8.0.45
 	 *
@@ -141,7 +153,7 @@ final class SaleCampaign {
 	 * @return string[] Slide ids, in order.
 	 */
 	public static function slides( bool $licensed ): array {
-		return $licensed ? array( 'bundle' ) : array( 'lifetime', 'subscription', 'bundle' );
+		return $licensed ? array( 'upgrade', 'bundle' ) : array( 'lifetime', 'subscription', 'bundle' );
 	}
 
 	/**
@@ -150,7 +162,7 @@ final class SaleCampaign {
 	 *
 	 * @since 8.0.45
 	 *
-	 * @param string $slide  subscription | lifetime | bundle.
+	 * @param string $slide  subscription | lifetime | upgrade | bundle.
 	 * @param string $medium Banner placement (dashboard_widget, …).
 	 * @return string
 	 */
@@ -162,7 +174,55 @@ final class SaleCampaign {
 	}
 
 	/**
-	 * Today's Single Site deal prices, rounded to whole units like the
+	 * The plan of this site's licence, so the upgrade slide shows the lifetime
+	 * price of the same number of sites (CBT-882). Unknown → Single Site.
+	 *
+	 * @since 8.0.48
+	 *
+	 * @return string single | five | ten.
+	 */
+	public static function plan(): string {
+		$license = '\CTXFeed\Pro\License\License';
+		if ( ! class_exists( $license ) || ! is_callable( array( $license, 'product_id' ) ) || ! is_callable( array( $license, 'activation_limit' ) ) ) {
+			return 'single';
+		}
+
+		$id = (string) $license::product_id();
+		foreach ( self::PLAN_PRODUCTS as $plan => $ids ) {
+			if ( in_array( $id, $ids, true ) ) {
+				return $plan;
+			}
+		}
+
+		$by_limit = array(
+			5  => 'five',
+			10 => 'ten',
+		);
+
+		return $by_limit[ (int) $license::activation_limit() ] ?? 'single';
+	}
+
+	/**
+	 * Price note of the upgrade slide ("one time · 5 sites").
+	 *
+	 * @since 8.0.48
+	 *
+	 * @param string $plan single | five | ten.
+	 * @return string
+	 */
+	private static function plan_note( string $plan ): string {
+		switch ( $plan ) {
+			case 'five':
+				return __( 'one time · 5 sites', 'woo-feed' );
+			case 'ten':
+				return __( 'one time · 10 sites', 'woo-feed' );
+			default:
+				return __( 'one time · 1 site', 'woo-feed' );
+		}
+	}
+
+	/**
+	 * Today's deal prices of a plan, rounded to whole units like the
 	 * landing page ($749 → $375, $119 → $71).
 	 *
 	 * When webappick.com already sells the plan below its regular price,
@@ -173,20 +233,22 @@ final class SaleCampaign {
 	 *
 	 * @since 8.0.45
 	 * @since 8.0.47 Uses the store's own sale price when there is one (CBT-877).
+	 * @since 8.0.48 $plan parameter (CBT-882).
 	 *
+	 * @param string $plan single | five | ten.
 	 * @return array<string,array{was:string,price:string,save:string}> Keyed year|life; [] when unknown.
 	 */
-	public static function prices(): array {
+	public static function prices( string $plan = 'single' ): array {
 		$payload = class_exists( __NAMESPACE__ . '\ProPricing' ) ? ProPricing::snapshot() : array();
 		$out     = array();
 		foreach ( array(
 			'year' => 'subscription',
 			'life' => 'lifetime',
 		) as $mode => $deal ) {
-			if ( ! isset( $payload['tiers']['single'][ $mode ]['price'] ) ) {
+			if ( ! isset( $payload['tiers'][ $plan ][ $mode ]['price'] ) ) {
 				return array();
 			}
-			$row      = $payload['tiers']['single'][ $mode ];
+			$row      = $payload['tiers'][ $plan ][ $mode ];
 			$now      = (float) $row['price'];
 			$regular  = isset( $row['regular'] ) ? (float) $row['regular'] : $now;
 			$currency = $payload['currency'] ?? array();
@@ -330,7 +392,8 @@ CSS;
 		$slides  = self::slides( null === $licensed ? self::licensed() : $licensed );
 		$count   = count( $slides );
 		$cycle   = self::SLIDE_SECONDS * $count;
-		$prices  = self::prices();
+		$plan    = in_array( 'upgrade', $slides, true ) ? self::plan() : 'single';
+		$prices  = self::prices( $plan );
 		$logo    = self::asset_url( 'images/woo-feed-icon.svg' );
 		$deals   = array(
 			'lifetime'     => array(
@@ -348,6 +411,14 @@ CSS;
 				'body'     => __( 'Every Pro feature: filters, attribute mapping, dynamic attributes.', 'woo-feed' ),
 				'per'      => __( 'per year · 1 site', 'woo-feed' ),
 				'cta'      => __( 'Get the yearly deal', 'woo-feed' ),
+			),
+			'upgrade'      => array(
+				'tag'      => __( 'Lifetime upgrade', 'woo-feed' ),
+				'headline' => __( 'off lifetime', 'woo-feed' ),
+				'mode'     => 'life',
+				'body'     => __( 'Move from yearly to lifetime: pay once and keep CTX Feed Pro for good. Cancel your yearly renewal after upgrading. This offer ends Nov 30.', 'woo-feed' ),
+				'per'      => self::plan_note( $plan ),
+				'cta'      => __( 'Upgrade to lifetime', 'woo-feed' ),
 			),
 			'bundle'       => array(
 				'tag'      => __( 'Bundle of 3', 'woo-feed' ),
@@ -386,7 +457,7 @@ CSS;
 				<?php foreach ( $slides as $id ) : ?>
 					<?php
 					$deal  = $deals[ $id ];
-					$theme = self::THEMES[ $id ];
+					$theme = self::THEMES[ 'upgrade' === $id ? 'lifetime' : $id ];
 					$vars  = '--a:' . $theme['accent'] . ';--ink:' . $theme['ink'] . ';--tile:' . $theme['tile'] . ';--border:' . $theme['border'] . ';--body:' . $theme['body'] . ';--muted:' . $theme['muted'] . ';--glow:' . $theme['glow'] . ';'
 						. 'background:radial-gradient(circle at 0% 100%,' . $theme['glow'] . ' 0%,rgba(0,0,0,0) 40%),' . $theme['bg'] . ';';
 					?>
