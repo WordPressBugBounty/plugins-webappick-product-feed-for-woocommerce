@@ -40,6 +40,11 @@ class TemplateEngine {
 	private const CUSTOM2_PROVIDERS = array( 'custom2', 'admarkt', 'yandex_xml', 'glami' );
 
 	/**
+	 * The Custom XML node-tree template (CBT-579): XML only, Pro renderer.
+	 */
+	public const CUSTOM_XML_PROVIDER = 'custom_xml';
+
+	/**
 	 * Format-keyed map of template instances.
 	 *
 	 * @since 8.0.0
@@ -59,6 +64,15 @@ class TemplateEngine {
 	private $custom2_template;
 
 	/**
+	 * Optional Custom XML renderer (Pro, CBT-579), used for every
+	 * `custom_xml` feed.
+	 *
+	 * @since 8.1.0
+	 * @var TemplateInterface|null
+	 */
+	private $custom_xml_template;
+
+	/**
 	 * Construct TemplateEngine with DI-injected format map.
 	 *
 	 * Templates SHALL NOT be instantiated internally.
@@ -68,11 +82,13 @@ class TemplateEngine {
 	 * @implements TMPL-FRD-3.1
 	 *
 	 * @param array                  $templates        Format-keyed map of TemplateInterface instances.
-	 * @param TemplateInterface|null $custom2_template Optional Custom Template 2 (XML) renderer.
+	 * @param TemplateInterface|null $custom2_template    Optional Custom Template 2 (XML) renderer.
+	 * @param TemplateInterface|null $custom_xml_template Optional Custom XML renderer (CBT-579).
 	 */
-	public function __construct( array $templates, ?TemplateInterface $custom2_template = null ) {
-		$this->templates        = $templates;
-		$this->custom2_template = $custom2_template;
+	public function __construct( array $templates, ?TemplateInterface $custom2_template = null, ?TemplateInterface $custom_xml_template = null ) {
+		$this->templates           = $templates;
+		$this->custom2_template    = $custom2_template;
+		$this->custom_xml_template = $custom_xml_template;
 	}
 
 	/**
@@ -111,6 +127,19 @@ class TemplateEngine {
 			$format = 'csv';
 		}
 
+		// Custom XML (CBT-579): the node tree is the whole document — only the
+		// Pro renderer can write it, and only as XML. Either missing is
+		// permanent for the feed as configured (CBT-659).
+		if ( null !== $config && self::CUSTOM_XML_PROVIDER === self::provider_of( $config ) ) {
+			if ( 'xml' !== $format ) {
+				throw new PermanentBatchFailure( 'CTXFeed: Custom XML feeds are XML only.' );
+			}
+			if ( null === $this->custom_xml_template ) {
+				throw new PermanentBatchFailure( 'CTXFeed: Custom XML requires the CTX Feed Pro plugin to be active.' );
+			}
+			return $this->custom_xml_template;
+		}
+
 		if ( 'xml' === $format && null !== $config ) {
 			$provider = '';
 			if ( method_exists( $config, 'get_provider' ) ) {
@@ -145,6 +174,18 @@ class TemplateEngine {
 		}
 
 		return $this->templates[ $format ];
+	}
+
+	/**
+	 * The feed's provider slug.
+	 *
+	 * @param Config $config Feed configuration.
+	 * @return string
+	 */
+	private static function provider_of( Config $config ): string {
+		$provider = method_exists( $config, 'get_provider' ) ? (string) $config->get_provider() : '';
+
+		return '' !== $provider ? $provider : (string) $config->get( 'provider', '' );
 	}
 
 	/**

@@ -86,6 +86,33 @@ class ProductQuery {
 	private string $feed_name = '';
 
 	/**
+	 * Counts from the last live selection (CBT-886).
+	 *
+	 * `queried` = ids the product query returned (after variation
+	 * expansion), `selected` = ids left after the `ctxfeed_product_ids`
+	 * filter (language / compatibility shims). Null until {@see get_ids()}
+	 * completes; a snapshot read leaves it untouched.
+	 *
+	 * @since 8.0.49
+	 * @var array{queried:int,selected:int}|null
+	 */
+	private ?array $last_selection = null;
+
+	/**
+	 * Counts from the last live selection in this instance (CBT-886).
+	 *
+	 * Lets the feed log tell "the query found nothing" apart from "a
+	 * language or compatibility filter removed everything".
+	 *
+	 * @since 8.0.49
+	 *
+	 * @return array{queried:int,selected:int}|null Null when no live query ran.
+	 */
+	public function get_last_selection(): ?array {
+		return $this->last_selection;
+	}
+
+	/**
 	 * Bind this query to a feed for snapshot caching.
 	 *
 	 * Idempotent. Pass an empty string to opt out of caching.
@@ -391,8 +418,19 @@ class ProductQuery {
 			throw $e;
 		}
 
+		$queried = count( (array) $product_ids );
+
 		// @hook ctxfeed_product_ids
-		return apply_filters( 'ctxfeed_product_ids', $product_ids, $config );
+		$selected = apply_filters( 'ctxfeed_product_ids', $product_ids, $config );
+
+		// Both counts, so the feed log can say whether the query or a
+		// filter emptied the selection (CBT-886).
+		$this->last_selection = array(
+			'queried'  => $queried,
+			'selected' => is_array( $selected ) ? count( $selected ) : 0,
+		);
+
+		return $selected;
 	}
 
 	/**

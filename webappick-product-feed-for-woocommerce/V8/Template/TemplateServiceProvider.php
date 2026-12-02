@@ -173,13 +173,25 @@ class TemplateServiceProvider extends ServiceProvider {
 			}
 		}
 
-		// Re-register engine with final template map and optional Custom2
-		// router. PROD-FRD-10.6.
+		// The Custom XML renderer (Pro, CBT-579), same rules as Custom2.
+		$custom_xml = null;
+		try {
+			$custom_xml = $container->has( 'template.custom_xml' ) ? $container->resolve( 'template.custom_xml' ) : null;
+		} catch ( \Throwable $e ) {
+			$custom_xml = null;
+			if ( self::pro_licensed() && is_callable( array( '\\CTXFeed\\V8\\Bootstrap', 'mark_incomplete' ) ) ) {
+				\CTXFeed\V8\Bootstrap::mark_incomplete( 'pro' );
+			}
+		}
+		$custom_xml = $custom_xml instanceof TemplateInterface ? $custom_xml : null;
+
+		// Re-register engine with final template map and optional Custom2 /
+		// Custom XML routers. PROD-FRD-10.6.
 		$container->register(
 			'template.engine',
-			function () use ( $templates, $custom2 ) {
-				return new TemplateEngine( $templates, $custom2 );
-			} 
+			function () use ( $templates, $custom2, $custom_xml ) {
+				return new TemplateEngine( $templates, $custom2, $custom_xml );
+			}
 		);
 	}
 

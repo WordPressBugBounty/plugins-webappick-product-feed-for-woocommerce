@@ -738,6 +738,11 @@ class DropdownRegistry {
 		if ( \CTXFeed\V8\Core\FeatureGate::has( 'custom_template_2' ) ) {
 			$custom_templates['custom2'] = esc_html__( 'Custom Template 2 (XML)', 'woo-feed' );
 		}
+		// Custom XML node builder (CBT-579) — a Pro feature that is ALWAYS
+		// listed: in the free plugin its builder opens as a locked preview
+		// (owner 2026-11-30). The engine, the save and the render stay in
+		// CTX Feed Pro behind the `custom_xml` gate.
+		$custom_templates['custom_xml'] = esc_html__( 'Custom XML', 'woo-feed' );
 
 		$channels = array(
 			1 => array(

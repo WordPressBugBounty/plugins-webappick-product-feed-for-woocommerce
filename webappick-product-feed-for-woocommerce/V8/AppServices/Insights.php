@@ -572,13 +572,13 @@ class Insights {
 				$notice = $this->notice;
 			}
 
-			$notice .= ' (<a class="' . $this->client->getSlug() . '-insights-data-we-collect" href="#">' . esc_html__( 'what we collect', 'woo-feed' ) . '</a>)';
+			$notice .= ' (<a data-ctx-event="wp_dashboard__tracking_notice__what_we_collect" class="' . $this->client->getSlug() . '-insights-data-we-collect" href="#">' . esc_html__( 'what we collect', 'woo-feed' ) . '</a>)';
 			$notice .= '<p class="description" style="display:none;">' . implode( ', ', $this->data_we_collect() ) . '. ' . esc_html__( 'No sensitive data is tracked.', 'woo-feed' ) . '</p>';
 			echo '<div class="updated"><p>';
 			echo wp_kses_post( $notice );
 			echo '</p><p class="submit">';
-			echo '&nbsp;<a href="' . esc_url( $this->get_opt_out_url() ) . '" class="button button-secondary">' . esc_html__( 'No thanks', 'woo-feed' ) . '</a>';
-			echo '&nbsp;<a href="' . esc_url( $this->get_opt_in_url() ) . '" class="button button-primary">' . esc_html__( 'Allow', 'woo-feed' ) . '</a>';
+			echo '&nbsp;<a data-ctx-event="wp_dashboard__tracking_notice__no_thanks" href="' . esc_url( $this->get_opt_out_url() ) . '" class="button button-secondary">' . esc_html__( 'No thanks', 'woo-feed' ) . '</a>';
+			echo '&nbsp;<a data-ctx-event="wp_dashboard__tracking_notice__allow" href="' . esc_url( $this->get_opt_in_url() ) . '" class="button button-primary">' . esc_html__( 'Allow', 'woo-feed' ) . '</a>';
 			echo '</p></div>';
 			echo "<script type='text/javascript'>jQuery('." . esc_attr( $this->client->getSlug() ) . "-insights-data-we-collect').on('click', function(e) {
                     e.preventDefault();
@@ -853,7 +853,7 @@ class Insights {
 	public function plugin_action_links( $links ) {
 
 		if ( array_key_exists( 'deactivate', $links ) ) {
-			$links['deactivate'] = str_replace( '<a', '<a class="' . $this->client->getSlug() . '-deactivate-link"', $links['deactivate'] );
+			$links['deactivate'] = str_replace( '<a', '<a data-ctx-event="wp_plugins__row__deactivate" class="' . $this->client->getSlug() . '-deactivate-link"', $links['deactivate'] );
 		}
 
 		return $links;
@@ -1199,7 +1199,7 @@ class Insights {
 			<div class="ctxf-panel ctxf-panel--help" data-panel="help">
 				<div class="ctxf-head">
 					<div class="ctxf-head-tx"><h3 class="ctxf-title"><?php esc_html_e( 'Do you need help with anything?', 'woo-feed' ); ?></h3></div>
-					<button type="button" class="ctxf-x" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+					<button type="button" class="ctxf-x" data-ctx-event="wp_plugins__help_dialog__close" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
 				</div>
 				<div class="ctxf-help-body">
 					<span class="ctxf-ic-lg ctxf-ic-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.848 2.771A49.144 49.144 0 0112 2.25c2.43 0 4.817.178 7.152.52 1.978.292 3.348 2.024 3.348 3.97v6.02c0 1.946-1.37 3.678-3.348 3.97a48.9 48.9 0 01-3.476.383.39.39 0 00-.297.17l-2.755 4.133a.75.75 0 01-1.248 0l-2.755-4.133a.39.39 0 00-.297-.17 48.9 48.9 0 01-3.476-.384c-1.978-.29-3.348-2.024-3.348-3.97V6.741c0-1.946 1.37-3.68 3.348-3.97z"/></svg></span>
@@ -1207,8 +1207,8 @@ class Insights {
 					<p class="ctxf-help-p"><?php esc_html_e( 'Most feed issues are fixed the same day. Your feeds and settings stay untouched while the plugin is active.', 'woo-feed' ); ?></p>
 				</div>
 				<div class="ctxf-foot ctxf-help-foot">
-					<button type="button" class="ctxf-btn ctxf-btn--danger-o" data-go="reason"><?php esc_html_e( 'Not Interested', 'woo-feed' ); ?></button>
-					<button type="button" class="ctxf-btn ctxf-btn--yellow" data-go="contact"><?php esc_html_e( 'Contact support', 'woo-feed' ); ?></button>
+					<button type="button" class="ctxf-btn ctxf-btn--danger-o" data-ctx-event="wp_plugins__help_dialog__not_interested" data-go="reason"><?php esc_html_e( 'Not Interested', 'woo-feed' ); ?></button>
+					<button type="button" class="ctxf-btn ctxf-btn--yellow" data-ctx-event="wp_plugins__help_dialog__contact_support" data-go="contact"><?php esc_html_e( 'Contact support', 'woo-feed' ); ?></button>
 				</div>
 			</div>
 			<?php } ?>
@@ -1220,24 +1220,24 @@ class Insights {
 						<h3 class="ctxf-title"><?php esc_html_e( 'If you have a moment, please let us know why you are deactivating', 'woo-feed' ); ?></h3>
 						<p class="ctxf-sub"><?php esc_html_e( 'Takes one click. Only your answer is sent, unless you share diagnostics with CTX Feed.', 'woo-feed' ); ?></p>
 					</div>
-					<button type="button" class="ctxf-x" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+					<button type="button" class="ctxf-x" data-ctx-event="wp_plugins__deactivate_dialog__close" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
 				</div>
 				<div class="ctxf-body">
 					<ul class="ctxf-reasons">
 						<?php foreach ( $reasons as $reason ) { ?>
-							<li><label><input type="radio" name="ctxf-reason" value="<?php echo esc_attr( $reason['id'] ); ?>" data-placeholder="<?php echo esc_attr( $reason['placeholder'] ); ?>"> <span><?php echo esc_html( $reason['text'] ); ?></span></label></li>
+							<li><label><input type="radio" name="ctxf-reason" data-ctx-event="<?php echo esc_attr( 'wp_plugins__deactivate_dialog__reason_' . str_replace( '-', '_', sanitize_key( $reason['id'] ) ) ); ?>" value="<?php echo esc_attr( $reason['id'] ); ?>" data-placeholder="<?php echo esc_attr( $reason['placeholder'] ); ?>"> <span><?php echo esc_html( $reason['text'] ); ?></span></label></li>
 						<?php } ?>
 					</ul>
 					<div class="ctxf-field">
 						<label class="ctxf-label" for="<?php echo esc_attr( $slug ); ?>-ctxf-reason-msg"><?php esc_html_e( 'Tell us more', 'woo-feed' ); ?></label>
-						<textarea class="ctxf-textarea ctxf-reason-msg" id="<?php echo esc_attr( $slug ); ?>-ctxf-reason-msg" rows="3" placeholder="<?php esc_attr_e( 'Pick a reason above, or write anything you want us to know', 'woo-feed' ); ?>"></textarea>
+						<textarea class="ctxf-textarea ctxf-reason-msg" data-ctx-event="wp_plugins__deactivate_dialog__message" id="<?php echo esc_attr( $slug ); ?>-ctxf-reason-msg" rows="3" placeholder="<?php esc_attr_e( 'Pick a reason above, or write anything you want us to know', 'woo-feed' ); ?>"></textarea>
 					</div>
 				</div>
 				<div class="ctxf-foot ctxf-reason-foot">
-					<a href="#" class="ctxf-btn ctxf-btn--link ctxf-skip"><?php esc_html_e( 'I\'d rather not say', 'woo-feed' ); ?></a>
+					<a href="#" class="ctxf-btn ctxf-btn--link ctxf-skip" data-ctx-event="wp_plugins__deactivate_dialog__skip"><?php esc_html_e( 'I\'d rather not say', 'woo-feed' ); ?></a>
 					<div class="ctxf-foot-right">
-						<button type="button" class="ctxf-btn ctxf-btn--ghost" data-close><?php esc_html_e( 'Cancel', 'woo-feed' ); ?></button>
-						<button type="button" class="ctxf-btn ctxf-btn--primary ctxf-submit-deact" disabled><?php esc_html_e( 'Submit & deactivate', 'woo-feed' ); ?></button>
+						<button type="button" class="ctxf-btn ctxf-btn--ghost" data-ctx-event="wp_plugins__deactivate_dialog__cancel" data-close><?php esc_html_e( 'Cancel', 'woo-feed' ); ?></button>
+						<button type="button" class="ctxf-btn ctxf-btn--primary ctxf-submit-deact" data-ctx-event="wp_plugins__deactivate_dialog__confirm" disabled><?php esc_html_e( 'Submit & deactivate', 'woo-feed' ); ?></button>
 					</div>
 				</div>
 			</div>
@@ -1251,22 +1251,22 @@ class Insights {
 						<h3 class="ctxf-title"><?php esc_html_e( 'Contact support', 'woo-feed' ); ?></h3>
 						<p class="ctxf-sub"><?php esc_html_e( 'One business day reply. Your system report and feed list are attached automatically.', 'woo-feed' ); ?></p>
 					</div>
-					<button type="button" class="ctxf-x" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+					<button type="button" class="ctxf-x" data-ctx-event="wp_plugins__contact_dialog__close" data-close aria-label="<?php esc_attr_e( 'Close', 'woo-feed' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
 				</div>
 				<div class="ctxf-body">
 					<div class="ctxf-fields">
 						<div>
 							<label class="ctxf-label" for="<?php echo esc_attr( $slug ); ?>-ctxf-name"><?php esc_html_e( 'Name', 'woo-feed' ); ?> <span class="ctxf-req">*</span></label>
-							<input class="ctxf-input ctxf-c-name" id="<?php echo esc_attr( $slug ); ?>-ctxf-name" type="text" value="<?php echo esc_attr( $displayName ); ?>" placeholder="<?php esc_attr_e( 'Your name', 'woo-feed' ); ?>" required>
+							<input class="ctxf-input ctxf-c-name" data-ctx-event="wp_plugins__contact_dialog__name" id="<?php echo esc_attr( $slug ); ?>-ctxf-name" type="text" value="<?php echo esc_attr( $displayName ); ?>" placeholder="<?php esc_attr_e( 'Your name', 'woo-feed' ); ?>" required>
 						</div>
 						<div>
 							<label class="ctxf-label" for="<?php echo esc_attr( $slug ); ?>-ctxf-email"><?php esc_html_e( 'Email', 'woo-feed' ); ?> <span class="ctxf-req">*</span></label>
-							<input class="ctxf-input ctxf-c-email" id="<?php echo esc_attr( $slug ); ?>-ctxf-email" type="email" value="<?php echo esc_attr( $admin_user->user_email ); ?>" placeholder="<?php esc_attr_e( 'you@store.com', 'woo-feed' ); ?>" required>
+							<input class="ctxf-input ctxf-c-email" data-ctx-event="wp_plugins__contact_dialog__email" id="<?php echo esc_attr( $slug ); ?>-ctxf-email" type="email" value="<?php echo esc_attr( $admin_user->user_email ); ?>" placeholder="<?php esc_attr_e( 'you@store.com', 'woo-feed' ); ?>" required>
 							<p class="ctxf-hint ctxf-email-hint"><?php esc_html_e( 'We reply to this address.', 'woo-feed' ); ?></p>
 						</div>
 						<div>
 							<label class="ctxf-label" for="<?php echo esc_attr( $slug ); ?>-ctxf-message"><?php esc_html_e( 'Message', 'woo-feed' ); ?> <span class="ctxf-req">*</span></label>
-							<textarea class="ctxf-textarea ctxf-c-msg" id="<?php echo esc_attr( $slug ); ?>-ctxf-message" rows="5" maxlength="2000" placeholder="<?php esc_attr_e( 'What went wrong, and which feed is affected?', 'woo-feed' ); ?>" required></textarea>
+							<textarea class="ctxf-textarea ctxf-c-msg" data-ctx-event="wp_plugins__contact_dialog__message" id="<?php echo esc_attr( $slug ); ?>-ctxf-message" rows="5" maxlength="2000" placeholder="<?php esc_attr_e( 'What went wrong, and which feed is affected?', 'woo-feed' ); ?>" required></textarea>
 							<p class="ctxf-hint"><?php esc_html_e( 'System status and the feed list are attached.', 'woo-feed' ); ?><span class="ctxf-count">0 / 2000</span></p>
 						</div>
 						<input type="hidden" class="ctxf-c-subject" value="<?php /* translators: 1: site name */ printf( esc_attr__( 'Deactivation support request from %s', 'woo-feed' ), esc_attr( $this->__get_site_name() ) ); ?>">
@@ -1275,8 +1275,8 @@ class Insights {
 				</div>
 				<div class="ctxf-foot ctxf-contact-foot">
 					<div class="ctxf-foot-note"><?php esc_html_e( 'Name, email and a short message are required.', 'woo-feed' ); ?></div>
-					<button type="button" class="ctxf-btn ctxf-btn--link" data-close><?php esc_html_e( 'Cancel', 'woo-feed' ); ?></button>
-					<button type="button" class="ctxf-btn ctxf-btn--yellow ctxf-send" disabled><?php esc_html_e( 'Send message', 'woo-feed' ); ?></button>
+					<button type="button" class="ctxf-btn ctxf-btn--link" data-ctx-event="wp_plugins__contact_dialog__cancel" data-close><?php esc_html_e( 'Cancel', 'woo-feed' ); ?></button>
+					<button type="button" class="ctxf-btn ctxf-btn--yellow ctxf-send" data-ctx-event="wp_plugins__contact_dialog__confirm" disabled><?php esc_html_e( 'Send message', 'woo-feed' ); ?></button>
 				</div>
 			</div>
 
@@ -1286,7 +1286,7 @@ class Insights {
 					<span class="ctxf-ic-ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z"/></svg></span>
 					<div class="ctxf-sent-h"><?php esc_html_e( 'Message sent', 'woo-feed' ); ?></div>
 					<p class="ctxf-sent-p"><?php esc_html_e( 'We reply within one business day — a copy went to your email address.', 'woo-feed' ); ?></p>
-					<button type="button" class="ctxf-btn ctxf-btn--yellow" data-close><?php esc_html_e( 'Done', 'woo-feed' ); ?></button>
+					<button type="button" class="ctxf-btn ctxf-btn--yellow" data-ctx-event="wp_plugins__sent_dialog__done" data-close><?php esc_html_e( 'Done', 'woo-feed' ); ?></button>
 				</div>
 			</div>
 			<?php } ?>

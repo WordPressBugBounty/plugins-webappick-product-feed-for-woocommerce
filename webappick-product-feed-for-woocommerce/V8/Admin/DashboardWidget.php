@@ -211,7 +211,7 @@ final class DashboardWidget {
 		echo $this->sale_banner(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup printed (and escaped) by SaleCampaign::render_banner().
 
 		printf(
-			'<p><a style="text-decoration:none;font-weight:bold;" href="%s" target="_blank" rel="noopener noreferrer">%s</a></p><hr>',
+			'<p><a data-ctx-event="wp_dashboard__widget__site" style="text-decoration:none;font-weight:bold;" href="%s" target="_blank" rel="noopener noreferrer">%s</a></p><hr>',
 			esc_url( 'https://webappick.com' ),
 			esc_html__( 'WEBAPPICK.COM', 'woo-feed' )
 		);
@@ -229,7 +229,7 @@ final class DashboardWidget {
 
 		foreach ( $posts as $post ) {
 			printf(
-				'<p class="webappick-feeds"><a style="text-decoration:none;" href="%s" target="_blank" rel="noopener noreferrer">%s</a>%s</p><span>%s</span>',
+				'<p class="webappick-feeds"><a data-ctx-event="wp_dashboard__widget__post" style="text-decoration:none;" href="%s" target="_blank" rel="noopener noreferrer">%s</a>%s</p><span>%s</span>',
 				esc_url( $post['link'] ),
 				esc_html( $post['title'] ),
 				'' === $post['date'] ? '' : esc_html( ' - ' . $this->format_date( $post['date'] ) ),
@@ -238,7 +238,7 @@ final class DashboardWidget {
 		}
 
 		printf(
-			'<hr><p><a style="text-decoration:none;" href="%s" target="_blank" rel="noopener noreferrer">%s</a></p>',
+			'<hr><p><a data-ctx-event="wp_dashboard__widget__blog" style="text-decoration:none;" href="%s" target="_blank" rel="noopener noreferrer">%s</a></p>',
 			esc_url( 'https://webappick.com/blog/' ),
 			esc_html__( 'Get more woocommerce tips & news on our blog...', 'woo-feed' )
 		);

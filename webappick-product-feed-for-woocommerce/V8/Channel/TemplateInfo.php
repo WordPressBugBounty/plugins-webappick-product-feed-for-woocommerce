@@ -186,6 +186,9 @@ class TemplateInfo {
 					esc_html__( 'All you need to know about CTX Feed Pro?', 'woo-feed' )        => 'https://webappick.com/docs/ctx-feed/configuration/ctx-feed-pro-include-variations/',
 				),
 			),
+			'custom_xml'                        => array(
+				'feed_file_type' => array( 'XML' ),
+			),
 			'google'                            => array(
 				'link'           => 'https://support.google.com/merchants/answer/7052112?hl=en',
 				'video'          => 'https://www.youtube.com/playlist?list=PLapCcXJAoEem-eLJTSrCKEiN-Y1QifThH',

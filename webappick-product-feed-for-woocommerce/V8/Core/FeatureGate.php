@@ -53,6 +53,9 @@ class FeatureGate {
 		// Custom Template 2 formatters) — Pro-only. XFRM-FRD-9.4.
 		'output_commands',
 		'custom_template_2',
+		// Custom XML node-tree template (CBT-579): save, preview and render
+		// need the Pro gate; the renderer is the Pro engine.
+		'custom_xml',
 		'compat_adapters',
 		'ftp_export',
 		// Pro-only translation gate. WPML support ships via the

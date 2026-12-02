@@ -104,6 +104,13 @@ class FeedValidator {
 			if ( '' === trim( (string) $config->get( 'feed_config_custom2', '' ) ) ) {
 				$errors[] = 'Custom Template 2 markup is empty.';
 			}
+		} elseif ( \CTXFeed\V8\Template\TemplateEngine::CUSTOM_XML_PROVIDER === $provider ) {
+			// Custom XML (CBT-579): the node tree IS the mapping. Pro validates
+			// its shape at save and again before rendering.
+			$tree = $config->get( 'custom_xml_structure', array() );
+			if ( empty( $tree ) || ( is_array( $tree ) && empty( $tree['root'] ) ) ) {
+				$errors[] = 'The Custom XML structure is empty.';
+			}
 		} elseif ( empty( $attributes ) ) {
 			$errors[] = 'No attribute mappings configured.';
 		}

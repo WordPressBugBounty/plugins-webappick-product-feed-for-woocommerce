@@ -809,7 +809,7 @@ class Bootstrap {
 	private function define_constants(): void {
 
 		if ( ! defined( 'CTXFEED_V8_VERSION' ) ) {
-			define( 'CTXFEED_V8_VERSION', '8.0.48' );
+			define( 'CTXFEED_V8_VERSION', '8.0.49' );
 		}
 
 		if ( ! defined( 'CTXFEED_V8_PATH' ) ) {
@@ -908,6 +908,7 @@ class Bootstrap {
 			// module was scaffolding-only — empty adapter stubs and a
 			// LegacyBridge that listened to never-fired hooks.
 			new Migration\MigrationServiceProvider(),         // 14. Migration (v5→v8, rollback).
+			new Telemetry\TelemetryServiceProvider(),         // 15. Telemetry (admin action counts).
 		);
 	}
 }

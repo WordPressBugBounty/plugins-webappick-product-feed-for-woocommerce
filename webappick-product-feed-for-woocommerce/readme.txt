@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.48
+Stable tag: 8.0.49
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -321,7 +321,7 @@ WebAppick (webappick.com), the plugin author — [Terms and conditions](https://
 
 * CTX Feed Pro prices: the Premium page, the CTX Feed Pro card in the side panel and the "Upgrade to Pro" buttons show current prices from webappick.com's WooCommerce Store API (https://webappick.com/wp-json/wc/store/v1/products). Requested only while an administrator has one of those CTX Feed screens open, at most once every 12 hours, and cached on your site. No data is sent.
 * News widget: the "CTX Feed" widget on the WordPress Dashboard lists the latest WebAppick blog posts (https://webappick.com/wp-json/wp/v2/posts). Requested when the Dashboard is shown, at most once a day. No data is sent.
-* Usage data (opt-in only): if an administrator allows it (the setup wizard, or CTX Feed → Settings → "Share anonymous diagnostics with CTX Feed"), the plugin sends usage data to https://track.webappick.com/api/ once a week — site name and address, the admin email addresses, the administrator's name, the store country, WordPress, PHP and server details, the lists of active and inactive plugins, the theme, the plugin version, the server's IP address, product, variation and category counts, and the saved feed configurations (feed settings including any FTP/SFTP host and user name; passwords are stored encrypted). Nothing is sent unless tracking is allowed, and it can be turned off in Settings at any time.
+* Usage data (opt-in only): if an administrator allows it (the setup wizard, or CTX Feed → Settings → "Share anonymous diagnostics with CTX Feed"), the plugin sends usage data to https://track.webappick.com/api/ once a week — site name and address, the admin email addresses, the administrator's name, the store country, WordPress, PHP and server details, the lists of active and inactive plugins, the theme, the plugin version, the server's IP address, product, variation and category counts, and the saved feed configurations (feed settings including any FTP/SFTP host and user name; passwords are stored encrypted). Nothing is sent unless tracking is allowed, and it can be turned off in Settings at any time. The weekly usage data also includes counts of which CTX Feed admin buttons, fields and pages were used — numbers only, never anything you type or choose. Nothing is counted until tracking is allowed; the counts are kept in your site's database (the `ctxfeed_events` table) until they are sent, and are removed when tracking is turned off or the plugin is deleted.
 * Deactivation feedback: when you deactivate CTX Feed or CTX Feed Pro from the Plugins page and choose a reason, the feedback form sends that reason and anything you type to https://track.webappick.com/api/ with the plugin, WordPress and PHP versions; "I'd rather not say" sends nothing. Only if usage data is allowed does it also include the site name and address, the admin email, your name and email, server details, the server's IP address, and the same product counts and saved feed configurations as the usage data (passwords removed).
 * Support requests: the Contact support form, the discount claim form and the contact form in the deactivation dialog email what you enter to WebAppick (support@webappick.com or sales@webappick.com) through your site's own mailer, with your site address and admin email. Contact support also attaches the system status report and, for the feed you select, its configuration and file.
 
@@ -492,15 +492,20 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.49 =
+* New: a Custom XML template in the feed type list. With CTX Feed Pro you build your own XML structure (elements, attributes, repeating images and categories, conditions) and preview it for one product before saving.
+* New: the feed log shows how many products the product query found and how many were kept, and warns when none are left, including why when a language plugin left them out.
+* New: if you allow usage data, it now also counts which CTX Feed admin buttons, fields and pages are used (numbers only, never what you type). Nothing is counted until you allow it, and the counts are deleted when you turn it off.
+
 = Version 8.0.48 =
 * New: System status shows "Feed Generation Memory". It warns when a feed ran out of memory, came close to its limit, or runs on a schedule with less than 256 MB, and says how to raise the limit.
 * Fix: a feed run that hits the PHP memory limit is retried with a smaller batch even when another plugin's crash handler runs out of memory too.
 * New: sites with an active CTX Feed Pro licence see the Black Friday + Cyber Monday lifetime upgrade offer, until November 30.
 
-= Version 8.0.47 =
-* Fix: the Black Friday + Cyber Monday banner shows the Lifetime plan at its real sale price ($749 → $375). It no longer takes the deal off a price that is already reduced.
-
 == Upgrade Notice ==
+
+= 8.0.49 =
+Adds the Custom XML template (CTX Feed Pro) and clearer feed logs when products are left out. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.48 =
 Adds a System status check that warns when a feed run is short of memory. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

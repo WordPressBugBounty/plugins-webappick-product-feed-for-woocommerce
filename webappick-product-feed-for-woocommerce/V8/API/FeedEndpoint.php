@@ -859,6 +859,11 @@ class FeedEndpoint extends RestController {
 			return $this->error( $ctx_code_error, 403 );
 		}
 
+		$ctx_custom_xml = self::custom_xml_save( $form );
+		if ( 0 !== $ctx_custom_xml['status'] ) {
+			return $this->error( $ctx_custom_xml['message'], $ctx_custom_xml['status'] );
+		}
+
 		// Country sets the market whose tax rate and shipping zones the feed
 		// uses. Tax-inclusive price attributes (price_with_tax, …) resolve to
 		// ZERO tax when it is empty (FeedTaxLocation cannot override the tax
@@ -910,6 +915,15 @@ class FeedEndpoint extends RestController {
 			is_array( $advanced_filter ) ? $advanced_filter : array(),
 			is_string( $composite_price ) ? $composite_price : ''
 		);
+
+		if ( null !== $ctx_custom_xml['structure'] ) {
+			$feedrules['custom_xml_structure'] = $ctx_custom_xml['structure'];
+			// The tree is the whole mapping — rows the editor carried over
+			// from the template defaults are never stored (CBT-579).
+			foreach ( self::MAPPING_ROW_KEYS as $ctx_mapping_key ) {
+				$feedrules[ $ctx_mapping_key ] = array();
+			}
+		}
 
 		// Generate unique slug from file name.
 		$slug = self::slug_from_name( (string) $form['fileName'] );
@@ -1044,6 +1058,11 @@ class FeedEndpoint extends RestController {
 			return $this->error( $ctx_code_error, 403 );
 		}
 
+		$ctx_custom_xml = self::custom_xml_save( $form, isset( $config['feedrules'] ) && is_array( $config['feedrules'] ) ? $config['feedrules'] : array() );
+		if ( 0 !== $ctx_custom_xml['status'] ) {
+			return $this->error( $ctx_custom_xml['message'], $ctx_custom_xml['status'] );
+		}
+
 		// Country is required on a full save for the same tax/shipping-market
 		// reason as create (see create_feed). Editing a legacy country-less
 		// feed must set it before the config can be re-saved.
@@ -1102,6 +1121,15 @@ class FeedEndpoint extends RestController {
 			is_array( $advanced_filter ) ? $advanced_filter : array(),
 			is_string( $composite_price ) ? $composite_price : ''
 		);
+
+		if ( null !== $ctx_custom_xml['structure'] ) {
+			$feedrules['custom_xml_structure'] = $ctx_custom_xml['structure'];
+			// The tree is the whole mapping — rows the editor carried over
+			// from the template defaults are never stored (CBT-579).
+			foreach ( self::MAPPING_ROW_KEYS as $ctx_mapping_key ) {
+				$feedrules[ $ctx_mapping_key ] = array();
+			}
+		}
 
 		// Direct update — V8 handles its own persistence.
 		Custom2CodeApproval::approve_template( (string) ( $feedrules['feed_config_custom2'] ?? '' ) );
@@ -1683,6 +1711,89 @@ class FeedEndpoint extends RestController {
 		return is_multisite()
 			? __( 'Only a network administrator can add or change code blocks {( … )} in a Custom Template 2. Remove the new code, or ask a network administrator to save this feed.', 'woo-feed' )
 			: __( 'Only an administrator can add or change code blocks {( … )} in a Custom Template 2. Remove the new code, or ask an administrator to save this feed.', 'woo-feed' );
+	}
+
+	/**
+	 * Custom XML save rules (CBT-579): Pro-only (403 while the `custom_xml`
+	 * gate is closed — the MCP abilities save through here too), XML only,
+	 * and the node tree must pass Pro's validation. Returns the normalised
+	 * tree to store; `structure` is null for every other template.
+	 *
+	 * @since 8.1.0
+	 *
+	 * @param array $form     Make Feed form.
+	 * @param array $existing Saved feedrules (update) — a form without a
+	 *                        tree keeps the saved one.
+	 * @return array{status:int,message:string,structure:array|null}
+	 */
+	private static function custom_xml_save( array $form, array $existing = array() ): array {
+		$ok = array(
+			'status'    => 0,
+			'message'   => '',
+			'structure' => null,
+		);
+		if ( \CTXFeed\V8\Template\TemplateEngine::CUSTOM_XML_PROVIDER !== (string) ( $form['template'] ?? '' ) ) {
+			return $ok;
+		}
+
+		if ( ! \CTXFeed\V8\Core\FeatureGate::has( 'custom_xml' ) ) {
+			return array(
+				'status'    => 403,
+				'message'   => __( 'Custom XML is a CTX Feed Pro feature. Activate your CTX Feed Pro license to save it.', 'woo-feed' ),
+				'structure' => null,
+			);
+		}
+
+		if ( 'xml' !== strtolower( (string) ( $form['fileType'] ?? 'xml' ) ) ) {
+			return array(
+				'status'    => 400,
+				'message'   => __( 'Custom XML feeds are XML only.', 'woo-feed' ),
+				'structure' => null,
+			);
+		}
+
+		$raw = array_key_exists( 'customXmlStructure', $form ) ? $form['customXmlStructure'] : ( $existing['custom_xml_structure'] ?? null );
+		if ( is_string( $raw ) ) {
+			$raw = wp_unslash( $raw );
+		}
+		if ( empty( $raw ) ) {
+			return array(
+				'status'    => 400,
+				'message'   => __( 'The Custom XML structure is missing.', 'woo-feed' ),
+				'structure' => null,
+			);
+		}
+
+		/**
+		 * Normalise and validate a submitted Custom XML tree (CTX Feed Pro).
+		 *
+		 * @since 8.1.0
+		 *
+		 * @param array $result { structure: array, errors: string[] }.
+		 * @param mixed $raw    Submitted tree: array or JSON text.
+		 */
+		$prepared  = apply_filters(
+			'ctxfeed_custom_xml_prepare',
+			array(
+				'structure' => array(),
+				'errors'    => array( __( 'Custom XML requires the CTX Feed Pro plugin to be active.', 'woo-feed' ) ),
+			),
+			$raw
+		);
+		$errors    = is_array( $prepared ) && isset( $prepared['errors'] ) && is_array( $prepared['errors'] ) ? array_values( array_filter( array_map( 'strval', $prepared['errors'] ) ) ) : array( __( 'The Custom XML structure could not be checked.', 'woo-feed' ) );
+		$structure = is_array( $prepared ) && isset( $prepared['structure'] ) && is_array( $prepared['structure'] ) ? $prepared['structure'] : array();
+		if ( $errors || ! $structure ) {
+			return array(
+				'status'    => 400,
+				/* translators: %s: the reasons the structure is not valid. */
+				'message'   => sprintf( __( 'The Custom XML structure is not valid: %s', 'woo-feed' ), implode( ' ', array_slice( $errors, 0, 5 ) ) ),
+				'structure' => null,
+			);
+		}
+
+		$ok['structure'] = $structure;
+
+		return $ok;
 	}
 
 	/**

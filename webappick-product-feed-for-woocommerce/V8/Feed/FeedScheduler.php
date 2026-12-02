@@ -909,6 +909,7 @@ class FeedScheduler {
 			);
 			$this->feed_logger->info( $feed_name, 'Querying products…' );
 			$this->feed_logger->info( $feed_name, sprintf( 'Found %s', FeedLogger::products( $total ) ) );
+			$this->log_selection_breakdown( $feed_name, $query, $config );
 			$this->feed_logger->info( $feed_name, 'Calculating batches…' );
 			$this->feed_logger->info(
 				$feed_name,
@@ -2450,6 +2451,69 @@ class FeedScheduler {
 			add_action( 'shutdown', array( $this, 'on_process_shutdown' ), PHP_INT_MIN, 0 );
 		}
 		register_shutdown_function( array( $this, 'on_process_shutdown' ) );
+	}
+
+	/**
+	 * Say in the feed log where products left the selection (CBT-886).
+	 *
+	 * "Found 0 products" alone cannot tell an empty product query from a
+	 * language or compatibility filter that removed every id. Logs the
+	 * query count when the `ctxfeed_product_ids` filter removed ids (a
+	 * warning when it removed all of them), a warning when the query itself
+	 * returned nothing, then any notes the filters left for this run.
+	 *
+	 * @since 8.0.49
+	 *
+	 * @param string       $feed_name Feed slug.
+	 * @param ProductQuery $query     The query that resolved the selection.
+	 * @param Config       $config    Feed configuration.
+	 * @return void
+	 */
+	private function log_selection_breakdown( string $feed_name, ProductQuery $query, Config $config ): void {
+		if ( ! $this->feed_logger ) {
+			return;
+		}
+
+		$selection = $query->get_last_selection();
+		if ( null === $selection ) {
+			return; // Read from a snapshot: no live query ran in this request.
+		}
+
+		$queried  = (int) $selection['queried'];
+		$selected = (int) $selection['selected'];
+
+		if ( 0 === $queried ) {
+			$this->feed_logger->warning( $feed_name, 'The product query returned no products, before any language or compatibility filter ran' );
+		} elseif ( $selected < $queried ) {
+			$message = sprintf(
+				'The product query returned %s; %s left after the language and compatibility filters',
+				FeedLogger::products( $queried ),
+				number_format_i18n( $selected )
+			);
+			if ( 0 === $selected ) {
+				$this->feed_logger->warning( $feed_name, $message );
+			} else {
+				$this->feed_logger->info( $feed_name, $message );
+			}
+		}
+
+		/**
+		 * Lines a selection filter wants in the feed log for this run, such
+		 * as why a language filter removed products (CBT-886). Each string
+		 * is written as a warning.
+		 *
+		 * @since 8.0.49
+		 *
+		 * @param string[] $notes     Notes so far.
+		 * @param Config   $config    Feed configuration.
+		 * @param array    $selection { queried: int, selected: int }.
+		 */
+		$notes = apply_filters( 'ctxfeed_product_selection_notes', array(), $config, $selection );
+		foreach ( (array) $notes as $note ) {
+			if ( is_string( $note ) && '' !== trim( $note ) ) {
+				$this->feed_logger->warning( $feed_name, $note );
+			}
+		}
 	}
 
 	/**

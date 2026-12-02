@@ -1,6 +1,9 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.47 =
+* Fix: the Black Friday + Cyber Monday banner shows the Lifetime plan at its real sale price ($749 → $375). It no longer takes the deal off a price that is already reduced.
+
 = Version 8.0.46 =
 * Fix: feeds created with CTX Feed 7.x that showed "No attributes yet" in the feed editor show every attribute row again. The generated feed files were never affected.
 
