@@ -121,6 +121,65 @@ class GroupedAttributeBuilder {
 	private $delimited_json_groups = array();
 
 	/**
+	 * Nested groups whose blocks need certain sub-elements, per provider.
+	 *
+	 * Structure: provider => [ wrapper => [ required sub_element_name, ... ] ]
+	 *
+	 * For these groups an instance missing a required sub-element is left
+	 * out (XML block and delimited instance), and empty optional
+	 * sub-elements are left out of the XML block. Google's carrier_shipping
+	 * needs country + origin_postal_code; a half-empty block is rejected
+	 * (CBT-843). Every other group keeps the empty-tag policy.
+	 *
+	 * @since 8.0.50
+	 * @var array<string,array<string,string[]>>
+	 */
+	private $strict_groups = array();
+
+	/**
+	 * Delimited groups written with a NAMED header, per provider.
+	 *
+	 * Structure: provider => [ group_name, ... ]
+	 *
+	 * The header lists only the sub-attributes the feed maps, in definition
+	 * order (`carrier_shipping(country:origin_postal_code:carrier_price)`),
+	 * and each value has exactly one position per listed part, empty parts
+	 * kept as empty positions (Merchant Center Help 15449142, CBT-843).
+	 * Other groups keep their fixed header from the name map.
+	 *
+	 * @since 8.0.50
+	 * @var array<string,string[]>
+	 */
+	private $delimited_named_groups = array();
+
+	/**
+	 * Providers whose delimited group parts follow Google's quoting rule.
+	 *
+	 * A part holding ":", "," or a double quote is wrapped in double quotes
+	 * (inner quotes doubled), and the group cell itself is written without
+	 * outer quotes in TSV (Merchant Center Help 14998273, CBT-905). Other
+	 * channels keep their output.
+	 *
+	 * @since 8.0.50
+	 * @var string[]
+	 */
+	const QUOTED_PART_PROVIDERS = array( 'google', 'google_shopping_action', 'google_local', 'google_local_inventory', 'perplexity' );
+
+	/**
+	 * Aggregate attributes that share the column of the nested group of
+	 * the same name (CBT-908).
+	 *
+	 * `related_product` ← "Related Products (from Upsells and Cross-sells)"
+	 * is a list of entries. In XML each entry is one <g:related_product>
+	 * block and an empty list writes nothing; in TSV/CSV/TXT the entries
+	 * join the manual `related_*` rows' column, after the manual instances.
+	 *
+	 * @since 8.0.50
+	 * @var string[]
+	 */
+	const LIST_GROUPS = array( 'related_product' );
+
+	/**
 	 * Shipping sub-attributes V5 nests INSIDE every g:shipping block.
 	 *
 	 * Mirrors V5 GoogleShipping::$shipping_attrs. For google XML these
@@ -291,11 +350,28 @@ class GroupedAttributeBuilder {
 			$present_counts[ $wrapper ] = count( $seen_subs );
 		}
 
-		$flush_bucket = static function ( $wrapper ) use ( &$group_buckets, &$result ) {
-			if ( ! empty( $group_buckets[ $wrapper ] ) ) {
-				$result[]                  = array( $wrapper => $group_buckets[ $wrapper ] );
-				$group_buckets[ $wrapper ] = array();
+		$strict = isset( $this->strict_groups[ $provider ] ) ? $this->strict_groups[ $provider ] : array();
+
+		$flush_bucket = static function ( $wrapper ) use ( &$group_buckets, &$result, $strict ) {
+			if ( empty( $group_buckets[ $wrapper ] ) ) {
+				return;
 			}
+
+			$block                     = $group_buckets[ $wrapper ];
+			$group_buckets[ $wrapper ] = array();
+
+			// Strict groups (CBT-843): drop empty parts, and the whole block
+			// when a required part is missing.
+			if ( isset( $strict[ $wrapper ] ) ) {
+				$block = array_filter( $block, array( self::class, 'has_value' ) );
+				foreach ( $strict[ $wrapper ] as $required ) {
+					if ( ! isset( $block[ $required ] ) ) {
+						return;
+					}
+				}
+			}
+
+			$result[] = array( $wrapper => $block );
 		};
 
 		foreach ( $product_data as $attr => $value ) {
@@ -354,6 +430,11 @@ class GroupedAttributeBuilder {
 			if ( isset( $aggregates[ $base_attr ] ) && is_array( $value ) ) {
 				$wrapper = $aggregates[ $base_attr ]['wrapper'];
 				$subs    = $aggregates[ $base_attr ]['subs'];
+
+				if ( empty( $value ) && in_array( $base_attr, self::LIST_GROUPS, true ) ) {
+					// No related products: no tag at all (CBT-908).
+					continue;
+				}
 
 				if ( empty( $value ) ) {
 					// No zones/rates survived filtering — keep the tag
@@ -463,13 +544,19 @@ class GroupedAttributeBuilder {
 			return $mattributes;
 		}
 
+		$named   = $this->named_group_parts( $mattributes, $provider );
+		$headers = array();
+		foreach ( $named as $group => $members ) {
+			$headers[ $group ] = $group . '(' . implode( ':', array_values( $members ) ) . ')';
+		}
+
 		$collapsed = array();
 		$emitted   = array();
 
 		foreach ( $mattributes as $attribute ) {
 			$base = ProductRepository::strip_dup_suffix( (string) $attribute );
 
-			$group = $member_to_group[ $base ] ?? $member_to_joined[ $base ] ?? null;
+			$group = $member_to_group[ $base ] ?? $member_to_joined[ $base ] ?? $this->list_group_of( $base, $provider );
 
 			if ( null === $group ) {
 				$collapsed[] = $attribute;
@@ -478,7 +565,7 @@ class GroupedAttributeBuilder {
 
 			if ( ! isset( $emitted[ $group ] ) ) {
 				$emitted[ $group ] = true;
-				$collapsed[]       = $group;
+				$collapsed[]       = $headers[ $group ] ?? $group;
 			}
 		}
 
@@ -539,10 +626,13 @@ class GroupedAttributeBuilder {
 	 * @param string $provider        Channel provider slug.
 	 * @param string $default_country Feed country (ISO 3166-1), for a legacy
 	 *                                `free_shipping_threshold` value without one (CBT-842).
+	 * @param bool   $mark_cells      Wrap a Google-style provider's non-empty group cells
+	 *                                in DelimitedGroupValue, so CSVTemplate/TXTTemplate
+	 *                                write them without outer quotes (CBT-905).
 	 *
 	 * @return array Product data with grouped attrs collapsed to single keys.
 	 */
-	public function build_delimited( array $product_data, string $provider, string $default_country = '' ): array {
+	public function build_delimited( array $product_data, string $provider, string $default_country = '', bool $mark_cells = false ): array {
 		$product_data = $this->split_free_shipping_threshold( $product_data, $provider, $default_country );
 
 		$member_to_group  = $this->delimited_member_lookup( $provider );
@@ -557,13 +647,42 @@ class GroupedAttributeBuilder {
 			? $this->delimited_json_groups[ $provider ]
 			: array();
 
-		$result        = array();
-		$buckets       = array(); // group => [ member_base => value ] in-flight instance.
-		$instances     = array(); // group => [ 'a:b:c', ... ] flushed instances.
-		$joined_values = array(); // joined column => [ url, url, ... ].
+		$named       = $this->named_group_parts( array_keys( $product_data ), $provider );
+		$required    = $this->required_group_members( $provider );
+		$quote_parts = self::quotes_parts( $provider );
 
-		$flush = function ( $group ) use ( &$buckets, &$instances, $group_members, $json_groups, $provider ) {
+		$result         = array();
+		$buckets        = array(); // group => [ member_base => value ] in-flight instance.
+		$instances      = array(); // group => [ 'a:b:c', ... ] flushed instances.
+		$joined_values  = array(); // joined column => [ url, url, ... ].
+		$list_instances = array(); // group => [ 'a:b:c', ... ] from a list value (CBT-908).
+
+		$flush = function ( $group ) use ( &$buckets, &$instances, $group_members, $json_groups, $provider, $named, $required, $quote_parts ) {
 			if ( empty( $buckets[ $group ] ) ) {
+				return;
+			}
+
+			// Strict groups (CBT-843): an instance missing a required part
+			// is left out.
+			foreach ( $required[ $group ] ?? array() as $member ) {
+				if ( ! isset( $buckets[ $group ][ $member ] ) || ! self::has_value( $buckets[ $group ][ $member ] ) ) {
+					$buckets[ $group ] = array();
+					return;
+				}
+			}
+
+			// Named-header groups (CBT-843): one position per mapped part,
+			// in the header's order; empty parts stay empty positions.
+			if ( isset( $named[ $group ] ) ) {
+				$ordered = array();
+				foreach ( array_keys( $named[ $group ] ) as $member ) {
+					$ordered[] = isset( $buckets[ $group ][ $member ] ) ? $buckets[ $group ][ $member ] : '';
+				}
+				if ( $quote_parts ) {
+					$ordered = self::quote_parts( $ordered );
+				}
+				$instances[ $group ][] = implode( ':', $ordered );
+				$buckets[ $group ]     = array();
 				return;
 			}
 
@@ -596,6 +715,9 @@ class GroupedAttributeBuilder {
 			while ( ! empty( $ordered ) && '' === end( $ordered ) ) {
 				array_pop( $ordered );
 			}
+			if ( $quote_parts ) {
+				$ordered = self::quote_parts( $ordered );
+			}
 
 			$instances[ $group ][] = implode( ':', $ordered );
 			$buckets[ $group ]     = array();
@@ -618,6 +740,23 @@ class GroupedAttributeBuilder {
 				// Reserve the column at the first member's position.
 				if ( ! array_key_exists( $column, $result ) ) {
 					$result[ $column ] = '';
+				}
+				continue;
+			}
+
+			// A list value for a nested group (related_product ← Upsells /
+			// Cross-sells): one instance per entry, in the group's column,
+			// after the manual instances (CBT-908).
+			$list_group = is_array( $value ) ? $this->list_group_of( $base, $provider ) : null;
+			if ( null !== $list_group ) {
+				foreach ( $value as $entry ) {
+					$instance = $this->list_entry_instance( $entry, $base, $provider, $quote_parts );
+					if ( '' !== $instance ) {
+						$list_instances[ $list_group ][] = $instance;
+					}
+				}
+				if ( ! array_key_exists( $list_group, $result ) ) {
+					$result[ $list_group ] = '';
 				}
 				continue;
 			}
@@ -646,6 +785,10 @@ class GroupedAttributeBuilder {
 			$flush( $group );
 		}
 
+		foreach ( $list_instances as $group => $rows ) {
+			$instances[ $group ] = array_merge( $instances[ $group ] ?? array(), $rows );
+		}
+
 		foreach ( $instances as $group => $rows ) {
 			$result[ $group ] = implode( ',', $rows );
 		}
@@ -654,7 +797,236 @@ class GroupedAttributeBuilder {
 			$result[ $column ] = implode( ',', $values );
 		}
 
+		// Google wants only the parts quoted, never the whole cell (Merchant
+		// Center Help 14998273, CBT-905): mark the group cells this row has,
+		// nested and aggregate (`shipping`/`tax` from the resolvers).
+		if ( $mark_cells && $quote_parts ) {
+			$cells = array_keys( $instances );
+			foreach ( array_keys( $this->aggregate_groups[ $provider ] ?? array() ) as $aggregate ) {
+				$cells[] = $aggregate;
+			}
+			foreach ( $cells as $group ) {
+				if ( isset( $result[ $group ] ) && is_string( $result[ $group ] ) && '' !== $result[ $group ] && ! in_array( $group, $json_groups, true ) ) {
+					$result[ $group ] = new DelimitedGroupValue( $result[ $group ] );
+				}
+			}
+		}
+
 		return $result;
+	}
+
+	/**
+	 * The nested group a list attribute shares its column with (CBT-908).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string $base     Attribute name without its ##N suffix.
+	 * @param string $provider Channel provider slug.
+	 *
+	 * @return string|null Group (column) name, or null.
+	 */
+	private function list_group_of( string $base, string $provider ): ?string {
+		if ( ! in_array( $base, self::LIST_GROUPS, true ) || ! isset( $this->aggregate_groups[ $provider ][ $base ] ) ) {
+			return null;
+		}
+
+		return $base;
+	}
+
+	/**
+	 * One list entry as a colon-joined group instance (CBT-908).
+	 *
+	 * Parts follow the aggregate's sub order; trailing empty parts are
+	 * trimmed like a manual instance.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param mixed  $entry       Entry array.
+	 * @param string $base        List attribute name.
+	 * @param string $provider    Channel provider slug.
+	 * @param bool   $quote_parts Whether to quote parts (Google rule).
+	 *
+	 * @return string '' when the entry holds nothing.
+	 */
+	private function list_entry_instance( $entry, string $base, string $provider, bool $quote_parts ): string {
+		if ( ! is_array( $entry ) ) {
+			return '';
+		}
+
+		$ordered = array();
+		foreach ( array_keys( $this->aggregate_groups[ $provider ][ $base ]['subs'] ) as $key ) {
+			$ordered[] = isset( $entry[ $key ] ) && is_scalar( $entry[ $key ] ) ? (string) $entry[ $key ] : '';
+		}
+		while ( ! empty( $ordered ) && '' === end( $ordered ) ) {
+			array_pop( $ordered );
+		}
+		if ( empty( $ordered ) ) {
+			return '';
+		}
+		if ( $quote_parts ) {
+			$ordered = self::quote_parts( $ordered );
+		}
+
+		return implode( ':', $ordered );
+	}
+
+	/**
+	 * Whether a provider's delimited group parts follow Google's quoting rule.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string $provider Channel provider slug.
+	 *
+	 * @return bool
+	 */
+	public static function quotes_parts( string $provider ): bool {
+		return in_array( $provider, self::QUOTED_PART_PROVIDERS, true );
+	}
+
+	/**
+	 * Quote each part of a colon-joined group instance when the provider asks for it.
+	 *
+	 * Used by the resolvers that build an aggregate group string themselves
+	 * (zone `shipping`, `tax`), so a WooCommerce method title such as
+	 * "Express: 2-day, tracked" stays one part (CBT-905).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string[] $parts    Ordered parts of one instance.
+	 * @param string   $provider Channel provider slug.
+	 *
+	 * @return string Colon-joined instance.
+	 */
+	public static function join_parts( array $parts, string $provider ): string {
+		$parts = array_map( 'strval', $parts );
+		if ( self::quotes_parts( $provider ) ) {
+			$parts = self::quote_parts( $parts );
+		}
+
+		return implode( ':', $parts );
+	}
+
+	/**
+	 * Quote every part of one instance that needs it (per-row hot path).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param array $parts Ordered parts.
+	 *
+	 * @return array
+	 */
+	private static function quote_parts( array $parts ): array {
+		foreach ( $parts as $i => $part ) {
+			$part = (string) $part;
+			if ( '' !== $part && false !== strpbrk( $part, ":,\"\t\r\n" ) ) {
+				$parts[ $i ] = '"' . str_replace( '"', '""', $part ) . '"';
+			}
+		}
+
+		return $parts;
+	}
+
+	/**
+	 * Quote one group part for a text feed when it needs it.
+	 *
+	 * Google reads ":" between parts and "," between instances, so a part
+	 * holding either (or a double quote, tab or line break) is wrapped in
+	 * double quotes with inner quotes doubled — never backslash-escaped
+	 * (Merchant Center Help 14998273, CBT-905). An empty part stays empty.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string $value Part value.
+	 *
+	 * @return string
+	 */
+	public static function quote_sub_value( string $value ): string {
+		if ( '' === $value || false === strpbrk( $value, ":,\"\t\r\n" ) ) {
+			return $value;
+		}
+
+		return '"' . str_replace( '"', '""', $value ) . '"';
+	}
+
+	/**
+	 * Mapped parts of each named-header group, in definition order.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string[] $attributes Mapped attribute names (##N suffixes allowed).
+	 * @param string   $provider   Channel provider slug.
+	 *
+	 * @return array<string,array<string,string>> group => [ member_attr => part name ].
+	 */
+	private function named_group_parts( array $attributes, string $provider ): array {
+		if ( empty( $this->delimited_named_groups[ $provider ] ) || empty( $this->nested_groups[ $provider ] ) ) {
+			return array();
+		}
+
+		$mapped = array();
+		foreach ( $attributes as $attribute ) {
+			$mapped[ ProductRepository::strip_dup_suffix( (string) $attribute ) ] = true;
+		}
+
+		$parts = array();
+		foreach ( $this->nested_groups[ $provider ] as $wrapper => $members ) {
+			$group = preg_replace( '/^g:/', '', (string) $wrapper );
+			if ( ! in_array( $group, $this->delimited_named_groups[ $provider ], true ) ) {
+				continue;
+			}
+			foreach ( $members as $member => $sub_element ) {
+				if ( isset( $mapped[ $member ] ) ) {
+					$parts[ $group ][ $member ] = preg_replace( '/^g:/', '', (string) $sub_element );
+				}
+			}
+		}
+
+		return $parts;
+	}
+
+	/**
+	 * Required member attributes of each strict group, keyed by group name.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param string $provider Channel provider slug.
+	 *
+	 * @return array<string,string[]> group => [ member_attr, ... ].
+	 */
+	private function required_group_members( string $provider ): array {
+		if ( empty( $this->strict_groups[ $provider ] ) ) {
+			return array();
+		}
+
+		$required = array();
+		foreach ( $this->strict_groups[ $provider ] as $wrapper => $subs ) {
+			$members = isset( $this->nested_groups[ $provider ][ $wrapper ] ) ? $this->nested_groups[ $provider ][ $wrapper ] : array();
+			$group   = preg_replace( '/^g:/', '', (string) $wrapper );
+			foreach ( $members as $member => $sub_element ) {
+				if ( in_array( $sub_element, $subs, true ) ) {
+					$required[ $group ][] = $member;
+				}
+			}
+		}
+
+		return $required;
+	}
+
+	/**
+	 * Whether a group part carries a value (not null, not blank).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param mixed $value Part value.
+	 *
+	 * @return bool
+	 */
+	private static function has_value( $value ): bool {
+		if ( is_array( $value ) ) {
+			return ! empty( $value );
+		}
+
+		return null !== $value && '' !== trim( (string) $value );
 	}
 
 	/**
@@ -884,6 +1256,28 @@ class GroupedAttributeBuilder {
 				'free_shipping_threshold_country' => 'g:country',
 				'free_shipping_threshold_price'   => 'g:price_threshold',
 			),
+			// Carrier-calculated shipping (Merchant Center Help 15449142,
+			// CBT-843): repeatable, one block per mapped member set. Country
+			// and origin_postal_code are required — see strict_groups. The
+			// price part is `flat_price` (Google's examples; `price` in the
+			// spec text). Delimited: named header with only the mapped parts.
+			'g:carrier_shipping'        => array(
+				'carrier_shipping_country'               => 'g:country',
+				'carrier_shipping_region'                => 'g:region',
+				'carrier_shipping_postal_code'           => 'g:postal_code',
+				'carrier_shipping_origin_postal_code'    => 'g:origin_postal_code',
+				'carrier_shipping_flat_price'            => 'g:flat_price',
+				'carrier_shipping_carrier_price'         => 'g:carrier_price',
+				'carrier_shipping_flat_adjustment'       => 'g:carrier_price_flat_adjustment',
+				'carrier_shipping_percentage_adjustment' => 'g:carrier_price_percentage_adjustment',
+				'carrier_shipping_min_handling_time'     => 'g:min_handling_time',
+				'carrier_shipping_max_handling_time'     => 'g:max_handling_time',
+				'carrier_shipping_min_transit_time'      => 'g:fixed_min_transit_time',
+				'carrier_shipping_max_transit_time'      => 'g:fixed_max_transit_time',
+				'carrier_shipping_carrier_transit_time'  => 'g:carrier_transit_time',
+				'carrier_shipping_loyalty_program_label' => 'g:loyalty_program_label',
+				'carrier_shipping_loyalty_tier_label'    => 'g:loyalty_tier_label',
+			),
 			// Product Q&A (up to 30 pairs; repeat the member group).
 			'g:question_and_answer'     => array(
 				'qa_question' => 'g:question',
@@ -907,6 +1301,12 @@ class GroupedAttributeBuilder {
 		$this->nested_groups['google_local']           = $this->nested_groups['google'];
 		$this->nested_groups['google_local_inventory'] = $this->nested_groups['google'];
 
+		// carrier_shipping: required parts + named delimited header (CBT-843).
+		foreach ( array( 'google', 'google_shopping_action', 'google_local', 'google_local_inventory' ) as $google_provider ) {
+			$this->strict_groups[ $google_provider ]          = array( 'g:carrier_shipping' => array( 'g:country', 'g:origin_postal_code' ) );
+			$this->delimited_named_groups[ $google_provider ] = array( 'carrier_shipping' );
+		}
+
 		$this->aggregate_groups['google_shopping_action'] = $this->aggregate_groups['google'];
 		$this->aggregate_groups['google_local']           = $this->aggregate_groups['google'];
 		$this->aggregate_groups['google_local_inventory'] = $this->aggregate_groups['google'];
@@ -915,6 +1315,23 @@ class GroupedAttributeBuilder {
 		// shipping/tax expand into the same g:-prefixed nested blocks
 		// (V5 embeds GoogleShipping's XML string for facebook too).
 		$this->aggregate_groups['facebook'] = $this->aggregate_groups['google'];
+
+		// related_product ← Upsells / Cross-sells: a list of entries, one
+		// <g:related_product> block each (CBT-908). Added after the Facebook
+		// copy: Meta's catalog spec has no related_product. Pinterest and
+		// Perplexity copy Google's nested groups (which hold the manual
+		// related_* rows), so they get the list too.
+		$related_product = array(
+			'wrapper' => 'g:related_product',
+			'subs'    => array(
+				'relationship_type' => 'g:relationship_type',
+				'identifier_type'   => 'g:identifier_type',
+				'identifier'        => 'g:identifier',
+			),
+		);
+		foreach ( array( 'google', 'google_shopping_action', 'google_local', 'google_local_inventory' ) as $google_provider ) {
+			$this->aggregate_groups[ $google_provider ]['related_product'] = $related_product;
+		}
 
 		// Repeating elements (multiple elements with same tag name).
 		$this->repeating_groups['google'] = array(

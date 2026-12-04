@@ -20,6 +20,8 @@
 namespace CTXFeed\V8\Transform;
 
 use CTXFeed\V8\Core\Config;
+use CTXFeed\V8\Product\ProductMemo;
+use CTXFeed\V8\Product\ProductRepository;
 use CTXFeed\V8\Utility\Ascii;
 use CTXFeed\V8\Utility\Date;
 use CTXFeed\V8\Utility\Mb;
@@ -84,6 +86,7 @@ class GoogleTransform implements TransformInterface {
 		$product_data = $this->transform_availability_date( $product_data );
 		$product_data = $this->transform_color_size( $product_data );
 		$product_data = $this->transform_units( $product_data );
+		$product_data = $this->transform_item_group_title( $product_data, $config );
 
 		// Price / sale_price = bare number + the row's configured suffix as
 		// written; the feed currency is appended ONLY when the suffix is empty
@@ -91,6 +94,51 @@ class GoogleTransform implements TransformInterface {
 		$product_data = $this->apply_feed_currency_fallback( $product_data, $config, array( 'price', 'sale_price' ) );
 
 		return $product_data;
+	}
+
+	/**
+	 * Leave item_group_title out for a product that is not a variation.
+	 *
+	 * Google's item_group_title is the variant group's title: "use if the
+	 * product is a variant". A simple or variable product has no group, and
+	 * Parent Title falls back to the product's own name there (CBT-663), so
+	 * the tag only repeated the title. Every source is covered — custom
+	 * field, ACF and text too (CBT-906, owner decision 2026-12-03).
+	 *
+	 * Keyed rows (XML, JSON) drop the attribute; delimited rows keep an
+	 * empty cell so they stay aligned with the header.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param array  $data   Product data.
+	 * @param Config $config Feed configuration.
+	 *
+	 * @return array Modified product data.
+	 */
+	private function transform_item_group_title( array $data, Config $config ): array {
+		if ( ! array_key_exists( 'item_group_title', $data ) ) {
+			return $data;
+		}
+
+		$product = ProductMemo::current();
+		if ( null === $product || $product->is_type( 'variation' ) ) {
+			return $data;
+		}
+
+		$delimited = in_array( Ascii::lower( $config->get_feed_type() ), array( 'csv', 'tsv', 'txt', 'xls', 'xlsx' ), true );
+
+		foreach ( array_keys( $data ) as $key ) {
+			if ( 'item_group_title' !== ProductRepository::strip_dup_suffix( (string) $key ) ) {
+				continue;
+			}
+			if ( $delimited ) {
+				$data[ $key ] = '';
+			} else {
+				unset( $data[ $key ] );
+			}
+		}
+
+		return $data;
 	}
 
 	/**

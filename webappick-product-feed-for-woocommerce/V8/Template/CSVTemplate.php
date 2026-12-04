@@ -145,7 +145,7 @@ class CSVTemplate implements TemplateInterface {
 		 * @param array  $product_data Product data key-value pairs.
 		 * @param Config $config       Feed configuration.
 		 */
-		$csv = apply_filters( 'ctxfeed_csv_row', $csv, $product_data, $config );
+		$csv = apply_filters( 'ctxfeed_csv_row', $csv, $this->plain_values( $product_data ), $config );
 
 		// Append end-of-record marker for providers that need it (e.g., Trovaprezzi).
 		$eol_marker = $this->get_eol_marker( $config );
@@ -344,7 +344,7 @@ class CSVTemplate implements TemplateInterface {
 			$wrapped = array();
 			foreach ( $fields as $field ) {
 				$value     = (string) $field;
-				$wrapped[] = $enclosure . str_replace( $enclosure, $enclosure . $enclosure, $value ) . $enclosure;
+				$wrapped[] = $field instanceof DelimitedGroupValue && $this->is_raw_group( $field, $delimiter ) ? $value : $enclosure . str_replace( $enclosure, $enclosure . $enclosure, $value ) . $enclosure;
 			}
 
 			return implode( $delimiter, $wrapped );
@@ -354,6 +354,37 @@ class CSVTemplate implements TemplateInterface {
 			return $this->unenclosed_line( $fields, $delimiter );
 		}
 
+		$has_group = false;
+		foreach ( $fields as $field ) {
+			if ( $this->is_raw_group( $field, $delimiter ) ) {
+				$has_group = true;
+				break;
+			}
+		}
+		if ( $has_group ) {
+			$out = array();
+			foreach ( $fields as $field ) {
+				$out[] = $this->is_raw_group( $field, $delimiter ) ? (string) $field : $this->fputcsv_line( array( (string) $field ), $delimiter, $enclosure );
+			}
+
+			return implode( $delimiter, $out );
+		}
+
+		return $this->fputcsv_line( $fields, $delimiter, $enclosure );
+	}
+
+	/**
+	 * Format fields with fputcsv's minimal (only-when-needed) quoting.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param array  $fields    Field values.
+	 * @param string $delimiter Delimiter character.
+	 * @param string $enclosure Enclosure character.
+	 *
+	 * @return string Delimited line without a line terminator.
+	 */
+	private function fputcsv_line( array $fields, string $delimiter, string $enclosure ): string {
 		// Fallback (QUOTE_ALL disabled): fputcsv's minimal quoting. Strip ONLY
 		// fputcsv's trailing line terminator — StreamWriter adds its own PHP_EOL
 		// between rows, and a bare rtrim() would also eat the trailing delimiter
@@ -368,7 +399,51 @@ class CSVTemplate implements TemplateInterface {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing php://temp stream.
 		fclose( $stream );
 
-		return $line;
+		return (string) $line;
+	}
+
+	/**
+	 * Whether a field is a Google group cell to write without outer quotes.
+	 *
+	 * Google wants only the group's parts quoted, never the whole cell, and
+	 * reads text feeds only as TSV (Merchant Center Help 14998273, CBT-905).
+	 * So the cell is raw only in a tab-delimited row; any other delimiter
+	 * (comma, semicolon, pipe) keeps CSV quoting, where a raw cell starting
+	 * with a quoted part would be misread. A value holding a tab or a line
+	 * break is still enclosed so the row stays parseable.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param mixed  $field     Field value.
+	 * @param string $delimiter Delimiter character.
+	 *
+	 * @return bool
+	 */
+	private function is_raw_group( $field, string $delimiter ): bool {
+		if ( ! $field instanceof DelimitedGroupValue || "\t" !== $delimiter ) {
+			return false;
+		}
+
+		return false === strpbrk( (string) $field, "\t\r\n" );
+	}
+
+	/**
+	 * Row values as plain strings for the `ctxfeed_csv_row` filter.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param array $product_data Row values.
+	 *
+	 * @return array
+	 */
+	private function plain_values( array $product_data ): array {
+		foreach ( $product_data as $key => $value ) {
+			if ( $value instanceof DelimitedGroupValue ) {
+				$product_data[ $key ] = (string) $value;
+			}
+		}
+
+		return $product_data;
 	}
 
 	/**
@@ -390,6 +465,10 @@ class CSVTemplate implements TemplateInterface {
 		$out = array();
 		foreach ( $fields as $field ) {
 			$value = (string) $field;
+			if ( $this->is_raw_group( $field, $delimiter ) ) {
+				$out[] = $value;
+				continue;
+			}
 			if ( ( '' !== $delimiter && false !== strpos( $value, $delimiter ) ) || false !== strpbrk( $value, "\"\r\n" ) ) {
 				$value = '"' . str_replace( '"', '""', $value ) . '"';
 			}

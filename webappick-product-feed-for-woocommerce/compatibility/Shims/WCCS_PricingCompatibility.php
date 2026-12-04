@@ -48,6 +48,36 @@ class WCCS_PricingCompatibility {
 	private $created_services = array();
 
 	/**
+	 * Easy WooCommerce Discounts' own CTX Feed filters this shim took off for
+	 * the running batch, as hook => priority (CBT-888).
+	 *
+	 * @since 8.0.50
+	 * @var array<string,int>
+	 */
+	private $parked_feed_filters = array();
+
+	/**
+	 * Easy WooCommerce Discounts 9.5.0+ ships its own CTX Feed integration:
+	 * this class's maybe_replace_product_price() on the price hooks below.
+	 * It reads WCCS's price cache under a key that ignores the price passed
+	 * in, so inside a batch an EMPTY sale price comes back as the regular
+	 * price (CBT-888). While WCCS's price hooks are on, the discount already
+	 * reaches WooCommerce's prices and that filter adds nothing, so the shim
+	 * parks it for the batch.
+	 *
+	 * @since 8.0.50
+	 */
+	const EWD_FEED_FILTER_CLASS = 'WCCS_Compatibility_CTXFeed';
+
+	/**
+	 * Price hooks (`woo_feed_filter_product_{attr}`) the WCCS feed filter uses.
+	 *
+	 * @since 8.0.50
+	 * @var string[]
+	 */
+	const EWD_FEED_FILTER_ATTRIBUTES = array( 'regular_price', 'regular_price_with_tax', 'sale_price', 'sale_price_with_tax', 'price', 'price_with_tax' );
+
+	/**
 	 * Hooks that turn the price hooks off again when a batch ends WITHOUT its
 	 * after-hook (a throw between before_ and
 	 * after_woo_feed_generate_batch_data), as hook => priority (CBT-813).
@@ -92,8 +122,8 @@ class WCCS_PricingCompatibility {
 	 * @return void
 	 */
 	public function apply_discount() {
-		// Already enabled by this shim (a before-hook without its after-hook).
-		if ( null !== $this->enabled_replace ) {
+		// Already enabled / parked by this shim (a before-hook without its after-hook).
+		if ( null !== $this->enabled_replace || ! empty( $this->parked_feed_filters ) ) {
 			return;
 		}
 
@@ -112,6 +142,7 @@ class WCCS_PricingCompatibility {
 		// alone, so the after-hook never turns off hooks WCCS switched on
 		// (CBT-813).
 		if ( false !== has_filter( 'woocommerce_product_get_price', array( $replace, 'replace_price' ) ) ) {
+			$this->park_feed_filters();
 			return;
 		}
 
@@ -123,7 +154,50 @@ class WCCS_PricingCompatibility {
 		add_filter( 'wccs_product_price_replace_should_replace', array( $this, 'should_replace' ), 10, 4 );
 		$replace->set_should_replace_prices( true )->set_change_regular_price( false )->enable_hooks();
 		$this->enabled_replace = $replace;
+		$this->park_feed_filters();
 		$this->arm_batch_end_fallback();
+	}
+
+	/**
+	 * Take Easy WooCommerce Discounts' own CTX Feed filter off the price hooks
+	 * for the batch, remembering each priority (CBT-888). No-op when that
+	 * plugin version has no such filter.
+	 *
+	 * @since 8.0.50
+	 * @return void
+	 */
+	private function park_feed_filters() {
+		if ( ! class_exists( self::EWD_FEED_FILTER_CLASS, false ) ) {
+			return;
+		}
+		$callback = array( self::EWD_FEED_FILTER_CLASS, 'maybe_replace_product_price' );
+		foreach ( self::EWD_FEED_FILTER_ATTRIBUTES as $attribute ) {
+			$hook     = 'woo_feed_filter_product_' . $attribute;
+			$priority = has_filter( $hook, $callback );
+			if ( false === $priority ) {
+				continue;
+			}
+			remove_filter( $hook, $callback, $priority );
+			$this->parked_feed_filters[ $hook ] = (int) $priority;
+		}
+		if ( ! empty( $this->parked_feed_filters ) ) {
+			$this->arm_batch_end_fallback();
+		}
+	}
+
+	/**
+	 * Put back what park_feed_filters() took off, at the same priority and
+	 * with the filter's five arguments.
+	 *
+	 * @since 8.0.50
+	 * @return void
+	 */
+	private function restore_feed_filters() {
+		$callback = array( self::EWD_FEED_FILTER_CLASS, 'maybe_replace_product_price' );
+		foreach ( $this->parked_feed_filters as $hook => $priority ) {
+			add_filter( $hook, $callback, $priority, 5 );
+		}
+		$this->parked_feed_filters = array();
 	}
 
 	/**
@@ -139,6 +213,7 @@ class WCCS_PricingCompatibility {
 	 */
 	public function remove_discount() {
 		$this->disarm_batch_end_fallback();
+		$this->restore_feed_filters();
 		if ( null === $this->enabled_replace ) {
 			return;
 		}

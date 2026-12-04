@@ -697,6 +697,7 @@ class FeedScheduler {
 		$this->in_flight_step = array(
 			'feed_name' => $feed_name,
 			'step'      => 'selection',
+			'trigger'   => $trigger,
 		);
 		$this->register_fatal_guard();
 
@@ -1891,9 +1892,43 @@ class FeedScheduler {
 	 * @return void
 	 */
 	public function reconcile_after_upgrade(): void {
+		// CTX Feed Pro fires woo_feed_plugin_updated on plugins_loaded, before
+		// Action Scheduler's data store is ready: every as_*() call would log
+		// "_doing_it_wrong" and return without doing anything, and Pro has
+		// already stored its new version, so the reconcile would be lost for
+		// good. Run it once Action Scheduler announces it is ready, in the same
+		// request (CBT-902).
+		if ( ! self::action_scheduler_ready() ) {
+			if ( false === has_action( 'action_scheduler_init', array( $this, 'reconcile_after_upgrade' ) ) ) {
+				add_action( 'action_scheduler_init', array( $this, 'reconcile_after_upgrade' ) );
+			}
+			return;
+		}
+		remove_action( 'action_scheduler_init', array( $this, 'reconcile_after_upgrade' ) );
+
 		$this->clear_legacy_wp_cron_events();
 		$this->sync_all_recurring_schedules( $this->manager );
 		$this->purge_disabled_feed_queues();
+	}
+
+	/**
+	 * Whether Action Scheduler's data store is initialised (CBT-902).
+	 *
+	 * True when Action Scheduler is absent or too old to report it (< 3.1.6):
+	 * the as_*() callers keep their own function_exists() guards, so that is
+	 * today's behaviour.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return bool
+	 */
+	private static function action_scheduler_ready(): bool {
+		if ( ! class_exists( '\ActionScheduler' ) || ! method_exists( '\ActionScheduler', 'is_initialized' ) ) {
+			return true;
+		}
+
+		// No function name: ask without logging a "called incorrectly" notice.
+		return (bool) \ActionScheduler::is_initialized();
 	}
 
 	/**
@@ -2560,6 +2595,8 @@ class FeedScheduler {
 		$last = ( null === $last_error ) ? error_get_last() : $last_error;
 		if ( null !== $batch ) {
 			$this->on_batch_shutdown( $last );
+		} elseif ( null !== $step && 'selection' === ( $step['step'] ?? '' ) ) {
+			$this->fail_dead_selection( $step, $last );
 		}
 
 		// A hung-up or exited request leaves an older warning or nothing; only
@@ -2573,6 +2610,43 @@ class FeedScheduler {
 			return;
 		}
 		MemoryHealth::record_failure( (string) $step['feed_name'], (string) $step['step'], $last, false );
+	}
+
+	/**
+	 * Fail a run whose product-list step died on a fatal (CBT-903).
+	 *
+	 * The caught-throw path in run() marks the run failed and frees the lock;
+	 * a fatal (out of memory, time limit) skips it, so the progress record
+	 * kept its last state and the Manage Feeds screen showed "Querying
+	 * products…" for days. Same writes as that path. Never throws.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param array      $step In-flight step: feed_name, step, trigger.
+	 * @param array|null $last The request's last error.
+	 * @return void
+	 */
+	private function fail_dead_selection( array $step, ?array $last ): void {
+		$fatal_types = array( E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR );
+		if ( ! is_array( $last ) || ! isset( $last['type'] ) || ! in_array( $last['type'], $fatal_types, true ) ) {
+			return;
+		}
+
+		$feed_name = (string) $step['feed_name'];
+		try {
+			if ( $this->batch_calculator ) {
+				$this->batch_calculator->release_lock( $feed_name );
+			}
+			$progress = array( 'status' => 'failed' );
+			if ( isset( $step['trigger'] ) ) {
+				$progress['trigger'] = (string) $step['trigger'];
+			}
+			$manager = $this->manager ? $this->manager : new FeedManager();
+			$manager->update_progress( $feed_name, $progress );
+		} catch ( \Throwable $e ) {
+			// No headroom left to write; the run stays where it was.
+			return;
+		}
 	}
 
 	/**

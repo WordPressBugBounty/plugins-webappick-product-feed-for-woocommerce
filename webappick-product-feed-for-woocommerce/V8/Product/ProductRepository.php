@@ -17,6 +17,7 @@ namespace CTXFeed\V8\Product;
 
 use CTXFeed\V8\Core\Config;
 use CTXFeed\V8\Transform\OutputTypeTransform;
+use CTXFeed\V8\Transform\PrefixSuffix;
 use CTXFeed\V8\Utility\NumberFormat;
 
 // Exit if accessed directly.
@@ -89,17 +90,100 @@ class ProductRepository {
 	private $resolver;
 
 	/**
+	 * Related-products builder (CBT-908).
+	 *
+	 * @since 8.0.50
+	 * @var RelatedProducts|null
+	 */
+	private $related;
+
+	/**
+	 * Prefix/suffix step used to finish a related item's `id` (CBT-908).
+	 *
+	 * @since 8.0.50
+	 * @var PrefixSuffix|null
+	 */
+	private $id_decorator = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 8.0.0
 	 * @implements PROD-FRD-2.4
 	 *
-	 * @param CacheWarmer       $warmer   Cache warmer for bulk priming.
-	 * @param AttributeResolver $resolver Attribute resolver for value resolution.
+	 * @param CacheWarmer          $warmer   Cache warmer for bulk priming.
+	 * @param AttributeResolver    $resolver Attribute resolver for value resolution.
+	 * @param RelatedProducts|null $related  Related-products builder (CBT-908).
 	 */
-	public function __construct( CacheWarmer $warmer, AttributeResolver $resolver ) {
+	public function __construct( CacheWarmer $warmer, AttributeResolver $resolver, ?RelatedProducts $related = null ) {
 		$this->warmer   = $warmer;
 		$this->resolver = $resolver;
+		$this->related  = $related;
+	}
+
+	/**
+	 * Warm the related products of a batch (CBT-908).
+	 *
+	 * O(1) when no row maps the related-products source.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param int[]  $ids    Batch product ids.
+	 * @param Config $config Feed configuration.
+	 *
+	 * @return void
+	 */
+	public function warm_related( array $ids, Config $config ): void {
+		if ( $this->related && RelatedProducts::is_mapped( $config ) ) {
+			$this->related->warm_batch( $ids, $config );
+		}
+	}
+
+	/**
+	 * A product's related_product entries (CBT-908).
+	 *
+	 * Each identifier is the related item's `id` value in this feed: the
+	 * feed's own `id` row, resolved for that item, with its prefix/suffix.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param \WC_Product $product Product.
+	 * @param Config      $config  Feed configuration.
+	 *
+	 * @return array
+	 */
+	private function resolve_related( \WC_Product $product, Config $config ): array {
+		$repo = $this;
+		return $this->related->for_product(
+			$product,
+			$config,
+			static function ( \WC_Product $item ) use ( $repo, $config ): string {
+				return $repo->feed_id_of( $item, $config );
+			}
+		);
+	}
+
+	/**
+	 * A product's `id` value as this feed writes it (CBT-908).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param \WC_Product $item   Product.
+	 * @param Config      $config Feed configuration.
+	 *
+	 * @return string '' when the feed has no `id` row.
+	 */
+	public function feed_id_of( \WC_Product $item, Config $config ): string {
+		$row = $this->resolve_attributes_for( $item, $config, array( 'id' ) );
+		if ( ! isset( $row['id'] ) || ! is_scalar( $row['id'] ) ) {
+			return '';
+		}
+		if ( null === $this->id_decorator ) {
+			$this->id_decorator = new PrefixSuffix();
+		}
+		$row = $this->id_decorator->transform( array( 'id' => (string) $row['id'] ), $config );
+
+		return (string) $row['id'];
 	}
 
 	/**
@@ -302,9 +386,15 @@ class ProductRepository {
 	 * @return mixed
 	 */
 	private function resolve_filtered_value( \WC_Product $product, array $mapping, Config $config ) {
-		// 1. Resolve raw value via resolver chain.
-		$value   = $this->resolver->resolve( $product, $mapping, $config );
+		// 1. Resolve raw value via resolver chain. The related-products
+		// source is a list built here, where the feed's `id` row can be
+		// resolved for each related item (CBT-908).
 		$wc_attr = isset( $mapping['wc_attr'] ) ? $mapping['wc_attr'] : '';
+		if ( RelatedProducts::SOURCE === $wc_attr && $this->related && 'attribute' === ( $mapping['type'] ?? 'attribute' ) ) {
+			$value = $this->resolve_related( $product, $config );
+		} else {
+			$value = $this->resolver->resolve( $product, $mapping, $config );
+		}
 
 		// 2. Apply V8 filter (new adapters).
 		// @hook ctxfeed_product_attribute_{attr}

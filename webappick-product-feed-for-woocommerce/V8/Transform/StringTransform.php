@@ -55,9 +55,10 @@ class StringTransform implements TransformInterface {
 	/**
 	 * Apply string operations to product attributes.
 	 *
-	 * Reads `output_type` per-attribute config for operation type,
-	 * per-attribute `strip_tags_` override, per-attribute `limit_` for
-	 * character truncation, and global `remove_shortcodes` flag.
+	 * Runs the Filters-tab string replace (`ctxfeed_string_replace_value`) and
+	 * the global `remove_shortcodes` flag. The name-keyed `output_type`,
+	 * `strip_tags_{attr}` and `limit_{attr}` blocks below never run on a saved
+	 * feed (UNREACHABLE, CBT-840; kept on purpose).
 	 *
 	 * @since 8.0.0
 	 * @implements XFRM-FRD-4.1
@@ -112,6 +113,11 @@ class StringTransform implements TransformInterface {
 
 			$type = isset( $output_types[ $lookup_attr ] ) ? $output_types[ $lookup_attr ] : '';
 
+			// UNREACHABLE (CBT-840): saved feeds keep `output_type` per ROW with
+			// numeric V5 codes (FeedEndpoint save, TemplateDefaults), applied by
+			// OutputTypeTransform. Nothing writes a name-keyed `output_type` with
+			// these words, so no case below matches on a saved feed. Kept on
+			// purpose (owner, 2026-12-01); add new formats to OutputTypeTransform.
 			// Apply output_type operation. @implements XFRM-FRD-4.1.
 			switch ( $type ) {
 				case 'uppercase':
@@ -135,6 +141,9 @@ class StringTransform implements TransformInterface {
 					break;
 			}
 
+			// UNREACHABLE (CBT-840): nothing writes a `strip_tags_{attr}` key, so this
+			// never fires on a saved feed (a row strips HTML with the
+			// `[remove-html]` output command). Kept on purpose (owner, 2026-12-01).
 			// Strip HTML tags via per-attribute config override. @implements XFRM-FRD-4.2.
 			if ( 'strip_tags' !== $type && $config->get( 'strip_tags_' . $lookup_attr ) ) {
 				$value = Html::strip_all_tags( $value ); // CBT-822 E1.
@@ -202,6 +211,10 @@ class StringTransform implements TransformInterface {
 				}
 			}
 
+			// UNREACHABLE (CBT-840): nothing writes a `limit_{attr}` key, so this
+			// never fires on a saved feed. The row `limit` column holds output
+			// commands (e.g. `[truncate 10]`), applied by Pro CommandTransform via
+			// Config::get_limit(). Kept on purpose (owner, 2026-12-01).
 			// Character limit (applied last). @implements XFRM-FRD-4.3.
 			// V5 parity: truncate on a word boundary (never split a word) and
 			// strip the trailing whitespace — see word_limit().

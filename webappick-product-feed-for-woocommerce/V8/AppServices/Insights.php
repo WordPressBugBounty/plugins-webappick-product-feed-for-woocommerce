@@ -49,6 +49,16 @@ class Insights {
 	protected $extra_data = array();
 
 	/**
+	 * Whether get_extra_data() adds the store counts and feed configurations
+	 * (the `woo_feed_woocommerce_add_extra` filter, default true).
+	 *
+	 * Declared so PHP 8.2+ does not raise "Creation of dynamic property" (CBT-899).
+	 *
+	 * @var bool
+	 */
+	protected $is_add_extra = true;
+
+	/**
 	 * CTXFeed\AppServices\Client
 	 *
 	 * @var Client

@@ -16,6 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class PricingDealsForWoocommerceVT
  *
+ * DORMANT (CBT-828): never loaded. The compatibility factories only build
+ * `Shims\{Key}Compatibility` classes and no code names this class, so it
+ * does not run. Kept on purpose (owner, 2026-12-01); do not treat it as live.
+ * Instead, the live discount shims are the *Compatibility classes in this folder.
+ * See 01-features/compat/dynamic-pricing-discount-compat.md.
+ *
  * Replays the plugin's active rule set against a feed price, because the
  * discount is otherwise only applied in cart/front-end context.
  *

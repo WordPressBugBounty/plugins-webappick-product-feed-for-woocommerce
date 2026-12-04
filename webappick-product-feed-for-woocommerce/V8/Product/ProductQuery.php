@@ -59,6 +59,30 @@ class ProductQuery {
 	const SNAPSHOT_TTL = 10800;
 
 	/**
+	 * Product ids of the feed runs read in this request, by run key (CBT-908).
+	 *
+	 * @since 8.0.50
+	 * @var array<string,int[]>
+	 */
+	private static $run_ids = array();
+
+	/**
+	 * Lookup sets built from {@see $run_ids}, by run key (CBT-908).
+	 *
+	 * @since 8.0.50
+	 * @var array<string,array<int,int>|null>
+	 */
+	private static $run_sets = array();
+
+	/**
+	 * Bumped on every recorded run (CBT-908).
+	 *
+	 * @since 8.0.50
+	 * @var int
+	 */
+	private static $run_version = 0;
+
+	/**
 	 * Max parent IDs per variation query.
 	 *
 	 * {@see fetch_variation_map()} chunks the parent-ID list so a large
@@ -69,6 +93,22 @@ class ProductQuery {
 	 * @var int
 	 */
 	const VARIATION_QUERY_CHUNK = 2000;
+
+	/**
+	 * Memory growth (bytes) the single-pick loop allows before it releases
+	 * WordPress's runtime object cache (CBT-903).
+	 *
+	 * {@see substitute_single_variation()} asks WooCommerce for each variable
+	 * product's variation prices. On a cold price transient WooCommerce loads
+	 * every variation to read them, and each one's post and meta stay in the
+	 * runtime cache (~10 KB a variation) until the request ends — 306,627
+	 * variations ran a 1 GB site out of memory. A warm cache never grows this
+	 * far, so it never pays for a release.
+	 *
+	 * @since 8.0.50
+	 * @var int
+	 */
+	const SINGLE_PICK_MEMORY_HEADROOM = 67108864;
 
 	/**
 	 * Feed name for snapshot binding.
@@ -588,13 +628,92 @@ class ProductQuery {
 
 		$cached = get_transient( $key );
 		if ( is_array( $cached ) ) {
+			self::record_run( $config, $cached );
 			return $cached;
 		}
 
 		$ids = $this->get_ids( $config );
 		set_transient( $key, $ids, self::SNAPSHOT_TTL );
+		self::record_run( $config, $ids );
 
 		return $ids;
+	}
+
+	/**
+	 * Remember the ids a feed run just read (CBT-908).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param Config $config Feed configuration.
+	 * @param int[]  $ids    The run's product ids.
+	 *
+	 * @return void
+	 */
+	private static function record_run( Config $config, array $ids ): void {
+		$key = self::run_key( $config );
+
+		// Only related products reads the run's ids. Any other feed must not
+		// hold its snapshot for the rest of the process (about 40 bytes an id).
+		if ( ! RelatedProducts::is_mapped( $config ) ) {
+			unset( self::$run_ids[ $key ], self::$run_sets[ $key ] );
+			return;
+		}
+
+		self::$run_ids[ $key ]  = $ids;
+		self::$run_sets[ $key ] = null;
+		++self::$run_version;
+	}
+
+	/**
+	 * The product ids of the feed run this request is generating, as a set (CBT-908).
+	 *
+	 * Recorded when a bound query of a feed that maps related products reads
+	 * or builds its snapshot (other feeds keep nothing), so a resolver
+	 * can tell whether another product is an item of the same feed with one
+	 * isset() and no query of its own. Null when no feed run read its
+	 * snapshot in this request (previews, single-product REST calls).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param Config $config Feed configuration.
+	 *
+	 * @return array<int,int>|null Product id => feed position.
+	 */
+	public static function run_id_set( Config $config ): ?array {
+		$key = self::run_key( $config );
+		if ( ! isset( self::$run_ids[ $key ] ) ) {
+			return null;
+		}
+		if ( null === ( self::$run_sets[ $key ] ?? null ) ) {
+			self::$run_sets[ $key ] = array_flip( array_map( 'intval', self::$run_ids[ $key ] ) );
+		}
+		return self::$run_sets[ $key ];
+	}
+
+	/**
+	 * Counter that changes every time a run's ids are recorded (CBT-908).
+	 *
+	 * Lets per-run memos tell a new batch or run apart from the last one.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return int
+	 */
+	public static function run_version(): int {
+		return self::$run_version;
+	}
+
+	/**
+	 * Key a feed run by the config fields that name its output.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @param Config $config Feed configuration.
+	 *
+	 * @return string
+	 */
+	private static function run_key( Config $config ): string {
+		return $config->get_provider() . '|' . strtolower( (string) $config->get( 'feedType', 'xml' ) ) . '|' . $config->get_filename();
 	}
 
 	/**
@@ -775,7 +894,9 @@ class ProductQuery {
 	 * @return int[] Flat ID list with each variable parent swapped for one variation.
 	 */
 	private function substitute_single_variation( array $product_ids, string $mode ): array {
-		$result = array();
+		$result   = array();
+		$baseline = $this->memory_in_use();
+		$headroom = $this->single_pick_memory_headroom();
 
 		foreach ( $product_ids as $id ) {
 			$product = wc_get_product( $id );
@@ -791,9 +912,58 @@ class ProductQuery {
 
 			// No variation resolved → fall back to the parent (V5 parity).
 			$result[] = $variation_id ? $variation_id : (int) $id;
+
+			// CBT-903: the pick may have loaded every variation of this
+			// product into the runtime cache. Past the headroom, let it go
+			// and measure from here, so the loop's memory stays flat.
+			if ( $this->memory_in_use() - $baseline > $headroom ) {
+				$this->release_runtime_cache();
+				$baseline = $this->memory_in_use();
+			}
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Bytes of memory in use. Seam for tests.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return int
+	 */
+	protected function memory_in_use(): int {
+		return memory_get_usage();
+	}
+
+	/**
+	 * Growth the single-pick loop allows before releasing the runtime cache.
+	 * Seam for tests.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return int Bytes.
+	 */
+	protected function single_pick_memory_headroom(): int {
+		return self::SINGLE_PICK_MEMORY_HEADROOM;
+	}
+
+	/**
+	 * Release WordPress's runtime (in-request) object cache (CBT-903).
+	 *
+	 * Only through WordPress's own `wp_cache_flush_runtime()`, and only when
+	 * the object cache says it supports that (WP 6.1+). A persistent cache
+	 * (Redis, Memcached) keeps its shared data; only this request's copies go,
+	 * and WordPress reloads what it needs. Unsupported → nothing happens.
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return void
+	 */
+	protected function release_runtime_cache(): void {
+		if ( function_exists( 'wp_cache_supports' ) && function_exists( 'wp_cache_flush_runtime' ) && wp_cache_supports( 'flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		}
 	}
 
 	/**

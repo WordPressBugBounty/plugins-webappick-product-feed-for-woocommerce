@@ -17,6 +17,7 @@
 namespace CTXFeed\V8\Product;
 
 use CTXFeed\V8\Core\Config;
+use CTXFeed\V8\Template\GroupedAttributeBuilder;
 
 // Exit if accessed directly.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -248,14 +249,15 @@ class TaxResolver {
 		$composites = array();
 
 		foreach ( $entries as $entry ) {
-			$composites[] = implode(
-				':',
+			// Google-style providers quote a part holding ":" or "," (CBT-905).
+			$composites[] = GroupedAttributeBuilder::join_parts(
 				array(
 					$entry['country'],
 					$entry['region'],
 					$entry['rate'],
 					$entry['tax_ship'],
-				) 
+				),
+				(string) $config->get_provider()
 			);
 		}
 

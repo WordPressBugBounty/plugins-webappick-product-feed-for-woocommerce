@@ -435,6 +435,7 @@
 		"new_feed__settings__extra_header": ["input", "Settings · Extra header"],
 		"new_feed__settings__file_name": ["input", "Settings · File name"],
 		"new_feed__settings__file_type": ["change", "Settings · File type"],
+		"new_feed__settings__image_size": ["change", "Settings · Image size"],
 		"new_feed__settings__include_variations": ["change", "Settings · Include variations"],
 		"new_feed__settings__item_wrapper": ["input", "Settings · Item wrapper"],
 		"new_feed__settings__items_wrapper": ["input", "Settings · Items wrapper"],

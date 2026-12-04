@@ -1,6 +1,11 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.48 =
+* New: System status shows "Feed Generation Memory". It warns when a feed ran out of memory, came close to its limit, or runs on a schedule with less than 256 MB, and says how to raise the limit.
+* Fix: a feed run that hits the PHP memory limit is retried with a smaller batch even when another plugin's crash handler runs out of memory too.
+* New: sites with an active CTX Feed Pro licence see the Black Friday + Cyber Monday lifetime upgrade offer, until November 30.
+
 = Version 8.0.47 =
 * Fix: the Black Friday + Cyber Monday banner shows the Lifetime plan at its real sale price ($749 → $375). It no longer takes the deal off a price that is already reduced.
 

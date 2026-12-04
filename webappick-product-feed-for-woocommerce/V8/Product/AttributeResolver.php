@@ -660,6 +660,7 @@ class AttributeResolver {
 			'image_8',
 			'image_9',
 			'image_10',
+			'related_products_auto', // CBT-908: built from the parent's lists already.
 		);
 
 		// A legitimate ZERO is not "empty": V5's fallbacks triggered on
@@ -1193,6 +1194,15 @@ class AttributeResolver {
 
 			case 'total_sold':
 				return (string) $product->get_total_sales();
+
+			case 'popularity_rank':
+				// Google's 0-100 rank from lifetime sales (CBT-907).
+				return PopularityRank::for_product( $product );
+
+			case 'related_products_auto':
+				// A list built by ProductRepository, where the feed's `id`
+				// row can be resolved per related item (CBT-908).
+				return array();
 
 			case 'tags':
 				// Variations carry no tags of their own — read the parent's

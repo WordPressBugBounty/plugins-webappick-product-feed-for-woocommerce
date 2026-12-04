@@ -17,6 +17,7 @@
 namespace CTXFeed\V8\Product;
 
 use CTXFeed\V8\Core\Config;
+use CTXFeed\V8\Template\GroupedAttributeBuilder;
 use CTXFeed\V8\Core\Logger;
 use CTXFeed\V8\Utility\WooContext;
 
@@ -1381,14 +1382,15 @@ class ShippingResolver {
 		$composites = array();
 
 		foreach ( $entries as $entry ) {
-			$composites[] = implode(
-				':',
+			// Google-style providers quote a part holding ":" or "," (CBT-905).
+			$composites[] = GroupedAttributeBuilder::join_parts(
 				array(
 					$entry['country'],
 					$entry['region'],
 					$entry['service'],
 					$entry['price'],
-				) 
+				),
+				(string) $config->get_provider()
 			);
 		}
 

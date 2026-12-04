@@ -436,6 +436,8 @@ class AttributeRegistry {
 				'featured_status'        => __( 'Featured Status', 'woo-feed' ),
 				'checkout_link_template' => __( 'Checkout Link Template', 'woo-feed' ),
 				'gtin_upc_ean_isbn'      => __( 'GTIN, UPC, EAN, or ISBN', 'woo-feed' ),
+				'related_products_auto'  => __( 'Related Products (from Upsells and Cross-sells)', 'woo-feed' ), // CBT-908.
+				'popularity_rank'        => __( 'Popularity Rank (0-100, based on sales)', 'woo-feed' ), // CBT-907.
 			),
 		);
 	}

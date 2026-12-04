@@ -637,6 +637,9 @@ class FeedGenerator {
 			}
 
 			$this->cache_warmer->warm( $ids );
+			if ( $this->product_repo ) {
+				$this->product_repo->warm_related( $ids, $config ); // CBT-908.
+			}
 
 			// Pre-compute format and provider (used by init, loop, and grouping).
 			$format       = $config->get( 'feedType', 'xml' );
@@ -918,7 +921,7 @@ class FeedGenerator {
 							// colon-joined column value ("US:CA:8.25:y"), repeated
 							// instances comma-joined — Google delimited spec + V5
 							// GoogleStructure::get_csv_structure() parity.
-							$transformed = $this->grouped_builder->build_delimited( $transformed, $provider, $config->get_feed_country() );
+							$transformed = $this->grouped_builder->build_delimited( $transformed, $provider, $config->get_feed_country(), true );
 						}
 
 						// Structured-only attributes (e.g. Facebook `video`) have no

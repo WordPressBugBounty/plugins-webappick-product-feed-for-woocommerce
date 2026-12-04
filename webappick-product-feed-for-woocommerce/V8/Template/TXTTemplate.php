@@ -130,6 +130,13 @@ class TXTTemplate implements TemplateInterface {
 		 */
 		$replacement = (string) apply_filters( 'ctxfeed_txt_field_replacement', ' ', $config );
 
+		$row               = array_values( $product_data );
+		$values_for_filter = $product_data;
+		foreach ( $values_for_filter as $key => $value ) {
+			if ( $value instanceof DelimitedGroupValue ) {
+				$values_for_filter[ $key ] = (string) $value;
+			}
+		}
 		$values = array_map(
 			function ( $v ) use ( $replacement ) {
 				$value = is_array( $v ) ? implode( ',', $v ) : (string) $v;
@@ -139,18 +146,18 @@ class TXTTemplate implements TemplateInterface {
 				// "\r\n" is listed first so a CRLF collapses to ONE replacement.
 				return str_replace( array( "\t", "\r\n", "\r", "\n" ), $replacement, $value );
 			},
-			array_values( $product_data )
+			$row
 		);
 
 		$delimiter = $this->effective_delimiter( $config );
 		$enclosure = $this->effective_enclosure( $config );
 		if ( '' !== $enclosure ) {
-			$values = array_map(
-				function ( $value ) use ( $enclosure ) {
-					return $this->enclose( $value, $enclosure );
-				},
-				$values
-			);
+			foreach ( $values as $i => $value ) {
+				// A Google group cell never gets outer quotes; its parts are
+				// already quoted (Merchant Center Help 14998273, CBT-905).
+				$is_group     = $row[ $i ] instanceof DelimitedGroupValue && false === strpos( $value, $delimiter );
+				$values[ $i ] = $is_group ? $value : $this->enclose( $value, $enclosure );
+			}
 		}
 
 		$txt = implode( $delimiter, $values );
@@ -164,7 +171,7 @@ class TXTTemplate implements TemplateInterface {
 		 * @param array  $product_data Product data key-value pairs.
 		 * @param Config $config       Feed configuration.
 		 */
-		$txt = apply_filters( 'ctxfeed_txt_row', $txt, $product_data, $config );
+		$txt = apply_filters( 'ctxfeed_txt_row', $txt, $values_for_filter, $config );
 
 		// Append end-of-record marker for providers that need it (e.g., Trovaprezzi).
 		$eol_marker = $this->get_eol_marker( $config );

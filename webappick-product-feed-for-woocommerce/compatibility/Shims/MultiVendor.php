@@ -17,6 +17,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class MultiVendor
  *
+ * DORMANT (CBT-828): never loaded. The compatibility factories only build
+ * `Shims\{Key}Compatibility` classes and no code names this class, so it
+ * does not run. Kept on purpose (owner, 2026-12-01); do not treat it as live.
+ * See 01-features/compat/multi-vendor-account-feeds.md.
+ *
  * @package CTXFeed\Compat\Shims
  */
 class MultiVendor {

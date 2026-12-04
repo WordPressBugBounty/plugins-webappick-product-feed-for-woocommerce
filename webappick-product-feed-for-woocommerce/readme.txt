@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.49
+Stable tag: 8.0.50
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,17 +492,28 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.50 =
+* Security: fixed a cross-site request forgery issue on the Manage Feeds page. A crafted link opened by a logged-in administrator could send a request to another part of the site. Reported through Patchstack.
+* New: Google feeds can list related products (related_product) taken from your WooCommerce Upsells and Cross-sells.
+* New: Google popularity_rank can be filled with a 0 to 100 score worked out from your WooCommerce sales.
+* New: Google carrier_shipping attribute for carrier-calculated shipping rates.
+* New: an Image size setting chooses which WordPress image size goes into the feed (the full-size image stays the default).
+* Fix: in Google TSV, CSV and TXT feeds, grouped values (product_detail, shipping, tax and similar) quote each part the way Google expects, so a comma inside a value no longer splits it.
+* Fix: Google item_group_title is sent only on variations, no longer on simple products.
+* Fix: with Easy WooCommerce Discounts active, an empty sale price stays empty instead of repeating the regular price.
+* Fix: feeds set to one variation per product use less memory, and a feed whose product list step fails now shows as failed.
+* Fix: the clean-up after a CTX Feed Pro update runs reliably, and a PHP 8.2+ deprecation notice is gone.
+* Improvement: clicking a main item in the CTX Feed top menu opens its first page, hovering shows its pages, and the menu can be used with the keyboard alone.
+
 = Version 8.0.49 =
 * New: a Custom XML template in the feed type list. With CTX Feed Pro you build your own XML structure (elements, attributes, repeating images and categories, conditions) and preview it for one product before saving.
 * New: the feed log shows how many products the product query found and how many were kept, and warns when none are left, including why when a language plugin left them out.
 * New: if you allow usage data, it now also counts which CTX Feed admin buttons, fields and pages are used (numbers only, never what you type). Nothing is counted until you allow it, and the counts are deleted when you turn it off.
 
-= Version 8.0.48 =
-* New: System status shows "Feed Generation Memory". It warns when a feed ran out of memory, came close to its limit, or runs on a schedule with less than 256 MB, and says how to raise the limit.
-* Fix: a feed run that hits the PHP memory limit is retried with a smaller batch even when another plugin's crash handler runs out of memory too.
-* New: sites with an active CTX Feed Pro licence see the Black Friday + Cyber Monday lifetime upgrade offer, until November 30.
-
 == Upgrade Notice ==
+
+= 8.0.50 =
+Security fix for the Manage Feeds page; please update. Also adds Google related products, popularity rank and carrier shipping. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.49 =
 Adds the Custom XML template (CTX Feed Pro) and clearer feed logs when products are left out. CTX Feed is going through a major update: back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

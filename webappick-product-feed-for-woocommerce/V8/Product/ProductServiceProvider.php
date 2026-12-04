@@ -201,7 +201,8 @@ class ProductServiceProvider extends ServiceProvider {
 			function ( Container $c ) {
 				return new ProductRepository(
 					$c->resolve( 'product.cache_warmer' ),
-					$c->resolve( 'product.attribute_resolver' )
+					$c->resolve( 'product.attribute_resolver' ),
+					new RelatedProducts( $c->resolve( 'product.cache_warmer' ) )
 				);
 			} 
 		);

@@ -184,11 +184,11 @@ class EventStore {
 		if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
 			return; // New install: CREATE TABLE already has the column in place.
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant; schema check during upgrade only.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; schema check during upgrade only.
 		if ( $wpdb->get_var( "SHOW COLUMNS FROM `{$table}` LIKE 'event_label'" ) ) {
 			return;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- One-time upgrade of the plugin's own table; the name comes from $wpdb->prefix and a class constant.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-time upgrade of the plugin's own table; the name comes from $wpdb->prefix and a class constant.
 		$wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN event_label VARCHAR(100) NOT NULL DEFAULT '' AFTER event_id" );
 	}
 
@@ -242,7 +242,7 @@ class EventStore {
 				. ' ON DUPLICATE KEY UPDATE `count` = `count` + VALUES(`count`),'
 				. " event_label = IF( VALUES(event_label) = '', event_label, VALUES(event_label) )";
 
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- The table name comes from $wpdb->prefix and a class constant; every value is bound through prepare(). An upsert has no cache to use.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- The table name comes from $wpdb->prefix and a class constant; every value is bound through prepare(). An upsert has no cache to use.
 			$result = $wpdb->query( $wpdb->prepare( $sql, $values ) );
 
 			return false !== $result;
@@ -271,7 +271,7 @@ class EventStore {
 		$suppress = $wpdb->suppress_errors( true );
 		try {
 			$table = $this->table();
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant; the limit is bound. Read once a week by the reporter or on demand by the developer panel.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; the limit is bound. Read once a week by the reporter or on demand by the developer panel.
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, event_id, event_label, event_type, page_slug, `count` FROM `{$table}` ORDER BY `count` DESC, id ASC LIMIT %d", max( 1, $limit ) ), ARRAY_A );
 
 			if ( ! is_array( $rows ) ) {
@@ -340,10 +340,10 @@ class EventStore {
 					continue;
 				}
 				$sql = "UPDATE `{$table}` SET `count` = `count` - LEAST( `count`, CASE id " . implode( ' ', $cases ) . ' END ) WHERE id IN ( ' . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )';
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Table name from $wpdb->prefix and a class constant; every value is bound through prepare(). Runs once a week, after a send.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; every value is bound through prepare(). Runs once a week, after a send.
 				$ok = ( false !== $wpdb->query( $wpdb->prepare( $sql, array_merge( $values, $ids ) ) ) ) && $ok;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant; no user input.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; no user input.
 			$ok = ( false !== $wpdb->query( "DELETE FROM `{$table}` WHERE `count` = 0" ) ) && $ok;
 
 			return $ok;
@@ -371,7 +371,7 @@ class EventStore {
 		$suppress = $wpdb->suppress_errors( true );
 		try {
 			$table = $this->table();
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant; no user input.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; no user input.
 			return false !== $wpdb->query( "DELETE FROM `{$table}`" );
 		} catch ( \Throwable $e ) {
 			return false;
@@ -393,7 +393,7 @@ class EventStore {
 		$suppress = $wpdb->suppress_errors( true );
 		try {
 			$table = $this->table();
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Uninstall removes the plugin's own table; the name comes from $wpdb->prefix and a class constant.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uninstall removes the plugin's own table; the name comes from $wpdb->prefix and a class constant.
 			$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" );
 			delete_option( self::SCHEMA_OPTION );
 			delete_option( self::CLEARED_OPTION );
@@ -417,7 +417,7 @@ class EventStore {
 		global $wpdb;
 
 		$table = $this->table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant. The table holds at most MAX_ROWS rows, so the count is cheap.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant. The table holds at most MAX_ROWS rows, so the count is cheap.
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
 	}
 
@@ -435,7 +435,7 @@ class EventStore {
 		$table = $this->table();
 		$keep  = array();
 		foreach ( $items as $item ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb->prefix and a class constant; values are bound. Only runs once the row cap is reached.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from $wpdb->prefix and a class constant; values are bound. Only runs once the row cap is reached.
 			$found = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE event_id = %s AND event_type = %s AND page_slug = %s", $item[0], $item[1], $item[2] ) );
 			if ( $found ) {
 				$keep[] = $item;

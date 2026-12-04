@@ -41,6 +41,7 @@ class DropdownRegistry {
 		'include_variation'         => 'get_variation_options',
 		'variable_product_price'    => 'get_variable_price_options',
 		'variable_product_quantity' => 'get_variable_quantity_options',
+		'image_sizes'               => 'get_image_size_options',
 		'delimiters'                => 'get_delimiters',
 		'enclosure'                 => 'get_enclosures',
 		'conditions'                => 'get_conditions',
@@ -203,6 +204,39 @@ class DropdownRegistry {
 				'sum'   => __( 'Sum of Variation Quantity', 'woo-feed' ),
 			) 
 		);
+	}
+
+	/**
+	 * Image size options for the Feed settings "Image size" select (CBT-872).
+	 *
+	 * The original upload first, then every size WordPress has registered
+	 * (core, WooCommerce, theme and resizing plugins), labelled with its
+	 * pixels — 0 means no limit on that side and shows as "auto". The value
+	 * is stored as the `image_size` feedrule that ImageResolver reads.
+	 *
+	 * @since 8.0.50
+	 * @return array Size name => label.
+	 */
+	public static function get_image_size_options(): array {
+		$options = array( 'full' => __( 'Full size (original)', 'woo-feed' ) );
+
+		// WordPress 5.3+.
+		if ( function_exists( 'wp_get_registered_image_subsizes' ) ) {
+			foreach ( (array) wp_get_registered_image_subsizes() as $name => $size ) {
+				$width  = (int) ( $size['width'] ?? 0 );
+				$height = (int) ( $size['height'] ?? 0 );
+				$auto   = __( 'auto', 'woo-feed' );
+
+				$options[ (string) $name ] = sprintf(
+					'%1$s (%2$s × %3$s)',
+					$name,
+					$width > 0 ? $width : $auto,
+					$height > 0 ? $height : $auto
+				);
+			}
+		}
+
+		return apply_filters( 'ctxfeed_dropdown_image_sizes', $options );
 	}
 
 	/**

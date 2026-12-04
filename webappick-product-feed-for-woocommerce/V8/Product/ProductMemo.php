@@ -212,4 +212,18 @@ final class ProductMemo {
 	public static function remember_current( \WC_Product $product ): void {
 		self::$current = $product;
 	}
+
+	/**
+	 * The product the feed loop (or the product debug preview) is on now.
+	 *
+	 * For transforms that only receive the resolved row but need a fact
+	 * about the product itself (GoogleTransform: is it a variation, CBT-906).
+	 *
+	 * @since 8.0.50
+	 *
+	 * @return \WC_Product|null Current product, or null outside a feed loop.
+	 */
+	public static function current() {
+		return self::$current;
+	}
 }

@@ -15,6 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class JWTAuth
  *
+ * DORMANT (CBT-828): never loaded. The compatibility factories only build
+ * `Shims\{Key}Compatibility` classes and no code names this class, so it
+ * does not run. Kept on purpose (owner, 2026-12-01); do not treat it as live.
+ * See 01-features/compat/jwt-auth-rest-whitelist.md.
+ *
  * @package    CTXFeed
  * @subpackage CTXFeed\Compat\Shims
  * @author     Nashir Uddin <nashirbabu@gmail.com>

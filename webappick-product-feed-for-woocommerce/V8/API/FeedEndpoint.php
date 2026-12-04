@@ -2920,6 +2920,11 @@ class FeedEndpoint extends RestController {
 			// so an absent/empty form value stores 'first' — never ''.
 			'variable_price'    => $this->sanitize_variation_strategy( $form['variablePrice'] ?? '' ),
 			'variable_quantity' => $this->sanitize_variation_strategy( $form['variableQuantity'] ?? '' ),
+			// Image size (CBT-872) — the Feed settings "Image size" select.
+			// ImageResolver sizes every image attribute by it. Not
+			// whitelisted: sizes are whatever the site registers, and an
+			// unknown one falls back to the original in WordPress itself.
+			'image_size'        => sanitize_text_field( $form['imageSize'] ?? '' ) ?: 'full', // phpcs:ignore Universal.Operators.DisallowShortTernary.Found -- "the sanitized value, or the default when it sanitizes to empty", as the wrapper keys below.
 			// Feed sort (V5 "Sort feed by") — consumed by ProductQuery::resolve_sort(),
 			// which whitelists the value, so an unknown one is a harmless no-op.
 			'feed_sort'         => sanitize_text_field( $form['feedSort'] ?? '' ),
