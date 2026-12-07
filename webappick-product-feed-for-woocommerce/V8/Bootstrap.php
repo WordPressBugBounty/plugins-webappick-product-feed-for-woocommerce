@@ -809,7 +809,7 @@ class Bootstrap {
 	private function define_constants(): void {
 
 		if ( ! defined( 'CTXFEED_V8_VERSION' ) ) {
-			define( 'CTXFEED_V8_VERSION', '8.0.50' );
+			define( 'CTXFEED_V8_VERSION', '8.0.51' );
 		}
 
 		if ( ! defined( 'CTXFEED_V8_PATH' ) ) {

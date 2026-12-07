@@ -280,8 +280,10 @@ class SeoCompatibilityProvider {
 	 * @return array{optionGroup:string, options:array<string,string>}
 	 */
 	public function dropdown_attributes( $group = array() ): array {
-		// Yoast SEO.
-		if ( class_exists( 'WPSEO_Frontend' ) || class_exists( 'WPSEO_Premium' ) ) {
+		// Yoast SEO. Detected like detect_plugin(): Yoast 28.7 deleted the
+		// `WPSEO_Frontend` class this used to check, which hid the whole group
+		// unless Yoast Premium was active (CBT-911).
+		if ( defined( 'WPSEO_VERSION' ) || class_exists( 'WPSEO_Meta' ) ) {
 			$options = array(
 				'yoast_wpseo_title'      => __( 'Title [Yoast SEO]', 'woo-feed' ),
 				'yoast_wpseo_metadesc'   => __( 'Description [Yoast SEO]', 'woo-feed' ),

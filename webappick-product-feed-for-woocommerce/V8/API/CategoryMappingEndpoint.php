@@ -628,6 +628,10 @@ class CategoryMappingEndpoint extends RestController {
 			return $this->error( __( 'Template is required.', 'woo-feed' ), 400 );
 		}
 
+		if ( ! self::is_safe_template_key( $template ) ) {
+			return $this->invalid_template_error();
+		}
+
 		// Frontend sends mappings as an array of objects: [ { cat_id: value }, ... ]
 		// Flatten to single object.
 		$flat_mappings = $this->flatten_mappings( $mappings );
@@ -718,6 +722,11 @@ class CategoryMappingEndpoint extends RestController {
 
 		$final_name     = ! empty( $body['name'] ) ? sanitize_text_field( $body['name'] ) : $current['name'];
 		$final_template = ! empty( $body['template'] ) ? sanitize_text_field( $body['template'] ) : $current['template'];
+
+		// A stored legacy value is left alone; only a NEW template must be a channel key (CBT-914).
+		if ( ! empty( $body['template'] ) && ! self::is_safe_template_key( $final_template ) ) {
+			return $this->invalid_template_error();
+		}
 
 		// Handle mappings — check for append mode. Empties are KEPT through
 		// flattening here: an explicitly-sent `key => ''` is the editor's
@@ -1088,6 +1097,10 @@ class CategoryMappingEndpoint extends RestController {
 			return $this->error( __( 'Template parameter is required.', 'woo-feed' ), 400 );
 		}
 
+		if ( ! self::is_safe_template_key( $template ) ) {
+			return $this->invalid_template_error();
+		}
+
 		// Resolve template key to taxonomy file.
 		$file_path = $this->resolve_taxonomy_file( $template );
 
@@ -1219,6 +1232,33 @@ class CategoryMappingEndpoint extends RestController {
 			),
 			400
 		);
+	}
+
+	/**
+	 * Whether a template key is a plain channel key (CBT-914).
+	 *
+	 * Every channel key is letters, digits, dot, dash and underscore
+	 * (google, miinto.de, myshopping.com.au, custom_xml). The admin editor
+	 * puts the stored template into a REST query string, so a template that
+	 * carries `&`, `=` or `?` could add parameters (rest_route, _method) to a
+	 * request sent with an Administrator's nonce. Such keys are refused.
+	 *
+	 * @since 8.0.51
+	 *
+	 * @param mixed $template Template/merchant key.
+	 * @return bool
+	 */
+	public static function is_safe_template_key( $template ): bool {
+		return is_string( $template ) && 1 === preg_match( '/^[A-Za-z0-9._-]{1,100}\z/', $template );
+	}
+
+	/**
+	 * The 400 error for a template that is not a channel key (CBT-914).
+	 *
+	 * @return \WP_REST_Response
+	 */
+	private function invalid_template_error(): \WP_REST_Response {
+		return $this->error( __( 'Template must be a channel key (letters, digits, dot, dash or underscore).', 'woo-feed' ), 400 );
 	}
 
 	/**

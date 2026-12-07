@@ -83,7 +83,8 @@ class TemplateInfo {
 	/**
 	 * Per-channel logo files, relative to the plugin `images/` directory.
 	 *
-	 * Keyed by the same merchant/template slug as data(). Only channels that
+	 * Keyed by the same merchant/template slug as data(). Brand SVGs for the
+	 * main channels, 64x64 PNG site icons for the rest. Only channels that
 	 * ship a bundled logo appear here; any slug not listed has no logo and the
 	 * UI falls back to the channel-initial avatar. Several Google surfaces and
 	 * both Pinterest feed types intentionally reuse one brand mark.
@@ -119,6 +120,77 @@ class TemplateInfo {
 			'x'                      => 'channels/x.svg',
 			'tiktok'                 => 'channels/tiktok.svg',
 			'snapchat'               => 'channels/snapchat.svg',
+			// Every other channel: its own site icon, rendered to a 64x64 PNG
+			// (owner 2026-12-07 — Manage Feeds showed a letter for these).
+			// Sister feeds of one brand share its mark. Channels missing here
+			// keep the letter: custom templates, and sites that are closed,
+			// parked or redirect to another brand (see ChannelLogosTest::NO_LOGO).
+			'bing_local_inventory'   => 'channels/bing.svg',
+			'idealo'                 => 'channels/idealo.png',
+			'pricespy'               => 'channels/pricespy.png',
+			'pricerunner'            => 'channels/pricerunner.png',
+			'yandex_csv'             => 'channels/yandex.png',
+			'yandex_xml'             => 'channels/yandex.png',
+			'adroll'                 => 'channels/adroll.png',
+			'avantlink'              => 'channels/avantlink.png',
+			'beslist.nl'             => 'channels/beslist-nl.png',
+			'bestprice'              => 'channels/bestprice.png',
+			'billiger.de'            => 'channels/billiger-de.png',
+			'bol'                    => 'channels/bol.png',
+			'bonanza'                => 'channels/bonanza.png',
+			'cdiscount.fr'           => 'channels/cdiscount-fr.png',
+			'comparer.be'            => 'channels/comparer-be.png',
+			'connexity'              => 'channels/connexity.png',
+			'criteo'                 => 'channels/criteo.png',
+			'daisycon_cosmetics'     => 'channels/daisycon.png',
+			'daisycon_electronics'   => 'channels/daisycon.png',
+			'daisycon_fashion'       => 'channels/daisycon.png',
+			'daisycon_food_drinks'   => 'channels/daisycon.png',
+			'etsy'                   => 'channels/etsy.png',
+			'fruugo'                 => 'channels/fruugo.png',
+			'fashionchick'           => 'channels/fashionchick.png',
+			'fruugo.au'              => 'channels/fruugo.png',
+			'fyndiq.se'              => 'channels/fyndiq-se.png',
+			'goedgeplaatst'          => 'channels/goedgeplaatst.png',
+			'heureka.sk'             => 'channels/heureka-sk.png',
+			'hintaseuranta.fi'       => 'channels/hintaseuranta-fi.png',
+			'incurvy'                => 'channels/incurvy.png',
+			'kelkoo'                 => 'channels/kelkoo.png',
+			'kieskeurig.nl'          => 'channels/kieskeurig-nl.png',
+			'kijiji.ca'              => 'channels/kijiji-ca.png',
+			'leguide'                => 'channels/leguide.png',
+			'marktplaats.nl'         => 'channels/marktplaats-nl.png',
+			'miinto.de'              => 'channels/miinto.png',
+			'miinto.nl'              => 'channels/miinto.png',
+			'modalova'               => 'channels/modalova.png',
+			'moebel.de'              => 'channels/moebel-de.png',
+			'nextad'                 => 'channels/nextad.png',
+			'prisjakt'               => 'channels/prisjakt.png',
+			'profit_share'           => 'channels/profit-share.png',
+			'rakuten.de'             => 'channels/rakuten-de.png',
+			'shareasale'             => 'channels/shareasale.png',
+			'shopmania'              => 'channels/shopmania.png',
+			'shopflix'               => 'channels/shopflix.png',
+			'shopzilla'              => 'channels/shopzilla.png',
+			'skinflint.co.uk'        => 'channels/skinflint-co-uk.png',
+			'skroutz'                => 'channels/skroutz.png',
+			'smartly.io'             => 'channels/smartly-io.png',
+			'spartoo.fi'             => 'channels/spartoo-fi.png',
+			'shopee'                 => 'channels/shopee.png',
+			'stylight.com'           => 'channels/stylight-com.png',
+			'trovaprezzi'            => 'channels/trovaprezzi.png',
+			'twenga'                 => 'channels/twenga.png',
+			'tweaker_xml'            => 'channels/tweakers.png',
+			'tweaker_csv'            => 'channels/tweakers.png',
+			'vertaa.fi'              => 'channels/vertaa-fi.png',
+			'walmart'                => 'channels/walmart.png',
+			'wine_searcher'          => 'channels/wine-searcher.png',
+			'wish'                   => 'channels/wish.png',
+			'zap.co.il'              => 'channels/zap-co-il.png',
+			'zbozi.cz'               => 'channels/zbozi-cz.png',
+			'zalando'                => 'channels/zalando.png',
+			'admarkt'                => 'channels/marktplaats-nl.png',
+			'glami'                  => 'channels/glami.png',
 		);
 	}
 

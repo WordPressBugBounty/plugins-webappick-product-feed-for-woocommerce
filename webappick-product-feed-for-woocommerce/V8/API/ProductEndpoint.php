@@ -518,17 +518,32 @@ class ProductEndpoint extends RestController {
 		$context = $request->get_param( 'context' );
 
 		// Use transient cache for the full attribute list (expensive queries for dynamic groups).
-		$cache_key  = self::MAPPING_ATTR_CACHE_PREFIX . $context;
-		$attributes = get_transient( $cache_key );
+		$cache_key = self::MAPPING_ATTR_CACHE_PREFIX . $context;
+		$cached    = get_transient( $cache_key );
 
-		if ( false === $attributes ) {
+		// The entry carries the plugin version: a list cached by another
+		// version (or in the bare pre-CBT-911 format) is a miss, so a release
+		// that adds a picker group shows it at once — no hook flushes this
+		// cache on a plugin UPDATE, and the TTL can be 6 h or never (CBT-911).
+		$version = defined( 'WOO_FEED_FREE_VERSION' ) ? (string) WOO_FEED_FREE_VERSION : '';
+
+		if ( is_array( $cached ) && isset( $cached['version'], $cached['groups'] ) && $version === $cached['version'] ) {
+			$attributes = $cached['groups'];
+		} else {
 			$container  = Container::get_instance();
 			$registry   = $container->resolve( 'product.attribute_registry' );
 			$attributes = $registry->get_for_dropdown( $context );
 			// BUG-0062: single, user-configurable cache lifetime. Freshness is
 			// guaranteed by the invalidation hooks (ApiServiceProvider) that flush
 			// this on any product/attribute change, so the TTL is a safety net.
-			set_transient( $cache_key, $attributes, SettingsEndpoint::get_cache_ttl() );
+			set_transient(
+				$cache_key,
+				array(
+					'version' => $version,
+					'groups'  => $attributes,
+				),
+				SettingsEndpoint::get_cache_ttl()
+			);
 		}
 
 		/**

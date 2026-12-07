@@ -383,7 +383,8 @@ class NoticeProvider {
 				'message'     => __( 'Per-feed generation logs are always kept. Turn on error & debug logging to also capture system diagnostics on the System status page.', 'woo-feed' ),
 				'action'      => array(
 					'label' => __( 'Open settings', 'woo-feed' ),
-					'url'   => '/settings',
+					// Lands on the Debug logging switch (Settings.jsx FOCUS_TARGETS).
+					'url'   => '/settings?focus=debug_logging',
 				),
 				'dismissible' => true,
 			),

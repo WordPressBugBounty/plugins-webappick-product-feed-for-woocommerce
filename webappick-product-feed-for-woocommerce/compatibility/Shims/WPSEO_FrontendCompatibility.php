@@ -84,6 +84,20 @@ class WPSEO_FrontendCompatibility {
 	}
 
 	/**
+	 * Whether Yoast SEO is loaded.
+	 *
+	 * Detects by what every Yoast release still ships: Yoast SEO 28.7 deleted
+	 * `WPSEO_Frontend`, which these getters used to check, so the feed shipped
+	 * the WooCommerce title/description instead of the Yoast values (CBT-911).
+	 * Same test as SeoCompatibilityProvider::detect_plugin().
+	 *
+	 * @return bool
+	 */
+	private static function yoast_loaded(): bool {
+		return defined( 'WPSEO_VERSION' ) || class_exists( 'WPSEO_Meta' );
+	}
+
+	/**
 	 * Get Yoast primary category.
 	 *
 	 * @param string      $primary_category Current value.
@@ -97,7 +111,7 @@ class WPSEO_FrontendCompatibility {
 			return $primary_category;
 		}
 
-		if ( ! class_exists( 'WPSEO_Frontend' ) || ! function_exists( 'yoast_get_primary_term_id' ) ) {
+		if ( ! self::yoast_loaded() || ! function_exists( 'yoast_get_primary_term_id' ) ) {
 			return $primary_category;
 		}
 
@@ -122,7 +136,7 @@ class WPSEO_FrontendCompatibility {
 	 * @return string
 	 */
 	public function wpseo_title( $title, $product, $config ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- Hook callback signature: the arity registered with add_filter()/add_action() must be preserved even though this adapter does not read every argument.
-		if ( ! class_exists( 'WPSEO_Frontend' ) ) {
+		if ( ! self::yoast_loaded() ) {
 			return $title;
 		}
 
@@ -152,7 +166,7 @@ class WPSEO_FrontendCompatibility {
 	 * @return string
 	 */
 	public function wpseo_metadesc( $description, $product, $config ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- Hook callback signature: the arity registered with add_filter()/add_action() must be preserved even though this adapter does not read every argument.
-		if ( ! class_exists( 'WPSEO_Frontend' ) ) {
+		if ( ! self::yoast_loaded() ) {
 			return $description;
 		}
 
@@ -186,7 +200,7 @@ class WPSEO_FrontendCompatibility {
 			return $canonical_url;
 		}
 
-		if ( ! class_exists( 'WPSEO_Frontend' ) ) {
+		if ( ! self::yoast_loaded() ) {
 			return $canonical_url;
 		}
 
