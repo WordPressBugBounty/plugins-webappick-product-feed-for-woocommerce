@@ -995,7 +995,9 @@ class FeedGenerator {
 						if ( $this->feed_logger ) {
 							$this->feed_logger->error(
 								$feed_name,
-								sprintf( 'Product #%d skipped — %s', (int) $product_id, $e->getMessage() )
+								// SkipReason names a theme's / plugin's file:line (CBT-916);
+								// mid-update it may be missing, so fall back to the message.
+								sprintf( 'Product #%d skipped — %s', (int) $product_id, class_exists( SkipReason::class ) ? SkipReason::describe( $e ) : $e->getMessage() )
 							);
 						}
 						continue;

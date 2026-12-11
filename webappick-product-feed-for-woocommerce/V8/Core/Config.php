@@ -38,15 +38,27 @@ class Config {
 	private array $rules;
 
 	/**
+	 * Where the rules were loaded from: `option_name` (e.g. `wf_feed_my-feed`)
+	 * and the feed file `url`. Set by from_feed_name(); empty otherwise.
+	 *
+	 * @since 8.0.52
+	 * @var array{option_name?:string, url?:string}
+	 */
+	private array $source = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 8.0.0
+	 * @since 8.0.52 Accepts the `$source` the rules were loaded from (CBT-916).
 	 *
-	 * @param array $rules Feedrules data array.
+	 * @param array $rules  Feedrules data array.
+	 * @param array $source Optional. `option_name` and `url` of the stored feed.
 	 */
-	public function __construct( array $rules ) {
+	public function __construct( array $rules, array $source = array() ) {
 
-		$this->rules = $rules;
+		$this->rules  = $rules;
+		$this->source = $source;
 
 		// BUG-0061: precompute which mapping rows to keep. A row whose merchant
 		// (mattributes) AND source (attributes) are both empty produces broken
@@ -145,11 +157,13 @@ class Config {
 		// Primary key. Object-injection-safe unserialize — a poisoned
 		// serialized-object payload in the option must never
 		// instantiate (CTX-908 parity).
-		$data = \CTXFeed\V8\Utility\Sanitizer::safe_unserialize( get_option( 'wf_feed_' . $name ) );
+		$option_name = 'wf_feed_' . $name;
+		$data        = \CTXFeed\V8\Utility\Sanitizer::safe_unserialize( get_option( $option_name ) );
 
 		// Legacy fallback.
 		if ( empty( $data ) ) {
-			$data = \CTXFeed\V8\Utility\Sanitizer::safe_unserialize( get_option( 'wf_config' . $name ) );
+			$option_name = 'wf_config' . $name;
+			$data        = \CTXFeed\V8\Utility\Sanitizer::safe_unserialize( get_option( $option_name ) );
 		}
 
 		if ( empty( $data ) ) {
@@ -164,12 +178,63 @@ class Config {
 			return null;
 		}
 
-		return new self( $rules );
+		return new self(
+			$rules,
+			array(
+				'option_name' => $option_name,
+				'url'         => ( is_array( $data ) && isset( $data['url'] ) && is_string( $data['url'] ) ) ? $data['url'] : '',
+			)
+		);
 	}
 
 	// -------------------------------------------------------------------------
 	// Typed Getters (CORE-FRD-4.2)
 	// -------------------------------------------------------------------------
+
+	/**
+	 * A copy of this Config with other rules and the same source.
+	 *
+	 * The way to derive a Config (e.g. AutoAttributes adding rows) without
+	 * losing the feed's slug and file URL.
+	 *
+	 * @since 8.0.52
+	 *
+	 * @param array $rules Feedrules for the copy.
+	 *
+	 * @return Config
+	 */
+	public function with_rules( array $rules ): Config {
+		return new self( $rules, $this->source );
+	}
+
+	/**
+	 * Get the feed's slug: the stored `feed_option_name`, else the option
+	 * name the rules were loaded from without its `wf_feed_` / `wf_config`
+	 * prefix (V5 FeedHelper::get_feed_option_name() parity).
+	 *
+	 * @since 8.0.52
+	 *
+	 * @return string Slug, or '' when unknown.
+	 */
+	public function get_feed_slug(): string {
+		$stored = $this->rules['feed_option_name'] ?? '';
+		if ( is_string( $stored ) && '' !== $stored ) {
+			return $stored;
+		}
+
+		return str_replace( array( 'wf_feed_', 'wf_config' ), '', (string) ( $this->source['option_name'] ?? '' ) );
+	}
+
+	/**
+	 * Get the feed file URL stored with the feed.
+	 *
+	 * @since 8.0.52
+	 *
+	 * @return string URL, or '' when unknown (not loaded by from_feed_name()).
+	 */
+	public function get_feed_url(): string {
+		return (string) ( $this->source['url'] ?? '' );
+	}
 
 	/**
 	 * Get the channel provider identifier.
@@ -594,5 +659,445 @@ class Config {
 	public function to_array(): array {
 
 		return $this->rules;
+	}
+
+	// -------------------------------------------------------------------------
+	// V5 Config API (CBT-916)
+	//
+	// Since 8.0.16 the legacy hooks (`woo_feed_get_*`, `woo_feed_filter_product_*`,
+	// `woo_feed_before/after_product_loop`, ...) pass this object where 6.x/7.x
+	// passed CTXFeed\V5\Utility\Config. Theme and snippet code calls the V5
+	// methods (`get_feed_template()`) or reads V5 magic properties
+	// (`$config->provider`); without these each call was a fatal "Call to
+	// undefined method" and the product was skipped from the feed.
+	//
+	// Every V5 public method returns V5's value (its `false` fallbacks too);
+	// property reads map to the feedrule of that name. Each legacy name logs
+	// ONE deprecation per request through `_deprecated_function()`, naming the
+	// V8 replacement. Explicit methods, not __call: snippets guard with
+	// method_exists(). Kept in this file (not a trait) so a request during a
+	// plugin update can never load Config without them.
+	// -------------------------------------------------------------------------
+
+
+	/**
+	 * Legacy names already reported this request (method or `$property`).
+	 *
+	 * @var array<string,bool>
+	 */
+	private static $legacy_notices = array();
+
+	/**
+	 * Forget which legacy names were reported (tests).
+	 *
+	 * @since 8.0.52
+	 *
+	 * @return void
+	 */
+	public static function reset_legacy_notices(): void {
+		self::$legacy_notices = array();
+	}
+
+	/**
+	 * Report a legacy name once per request.
+	 *
+	 * @param string $name        Method name, or `$property`.
+	 * @param string $replacement What to call instead: a Config method
+	 *                            (prefixed with the class here) or, when it
+	 *                            contains `::`, a full callable name.
+	 *
+	 * @return void
+	 */
+	private static function legacy_notice( string $name, string $replacement ): void {
+		if ( isset( self::$legacy_notices[ $name ] ) ) {
+			return;
+		}
+		self::$legacy_notices[ $name ] = true;
+
+		if ( function_exists( '_deprecated_function' ) ) {
+			$replacement = false !== strpos( $replacement, '::' ) ? $replacement : self::class . '::' . $replacement;
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed developer-facing names built from our own constants and the PHP property name being read; WordPress escapes them when it renders the notice, and escaping here would write &#039; into debug.log.
+			_deprecated_function( self::class . '::' . $name, '8.0.16', $replacement );
+		}
+	}
+
+	/**
+	 * A feedrule when non-empty, else false (the V5 getter shape).
+	 *
+	 * @param string $key Feedrule key.
+	 *
+	 * @return mixed
+	 */
+	private function legacy_rule_or_false( string $key ) {
+		$value = $this->get( $key );
+
+		return empty( $value ) ? false : $value;
+	}
+
+	/**
+	 * A feedrule as V5's `remove_*()` flags read it: set and truthy.
+	 *
+	 * @param string $key Feedrule key.
+	 *
+	 * @return bool
+	 */
+	private function legacy_flag( string $key ): bool {
+		return (bool) $this->get( $key );
+	}
+
+	/**
+	 * V5: the channel template. Use get_provider().
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_provider().
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_template() {
+		self::legacy_notice( __FUNCTION__, 'get_provider()' );
+		$provider = $this->get( 'provider' );
+
+		return null === $provider ? false : $provider;
+	}
+
+	/**
+	 * V5: the file type (xml, csv, …). Use get_feed_type().
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_feed_type().
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_file_type() {
+		self::legacy_notice( __FUNCTION__, 'get_feed_type()' );
+
+		return $this->legacy_rule_or_false( 'feedType' );
+	}
+
+	/**
+	 * V5: the feed's name. Use get_filename().
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_filename().
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_name() {
+		self::legacy_notice( __FUNCTION__, 'get_filename()' );
+
+		return $this->legacy_rule_or_false( 'filename' );
+	}
+
+	/**
+	 * V5: the stored feed id.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'feed_id' ).
+	 *
+	 * @return mixed|false
+	 */
+	public function get_feed_id() {
+		self::legacy_notice( __FUNCTION__, "get( 'feed_id' )" );
+
+		return $this->legacy_rule_or_false( 'feed_id' );
+	}
+
+	/**
+	 * V5: the feed rules. V5 could also return its whole option array when
+	 * it had no rules; every rule is here, so this returns the rules.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use to_array().
+	 *
+	 * @return array
+	 */
+	public function get_feed_rules() {
+		self::legacy_notice( __FUNCTION__, 'to_array()' );
+
+		return $this->to_array();
+	}
+
+	/**
+	 * V5: the feed's option slug, or with `$full` its option name.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_feed_slug().
+	 *
+	 * @param bool $full Whether to prefix `wf_feed_`.
+	 *
+	 * @return string
+	 */
+	public function get_feed_option_name( $full = false ) {
+		self::legacy_notice( __FUNCTION__, 'get_feed_slug()' );
+
+		$slug = $this->get_feed_slug();
+
+		return ( $full && '' !== $slug ) ? 'wf_feed_' . $slug : $slug;
+	}
+
+	/**
+	 * V5: the feed file's name, or with `$infos` its pathinfo() parts.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_feed_url().
+	 *
+	 * @param bool $infos Whether to return the pathinfo() array.
+	 *
+	 * @return string|array|false
+	 */
+	public function get_feed_file_name( $infos = false ) {
+		self::legacy_notice( __FUNCTION__, 'get_feed_url()' );
+
+		$url = $this->get_feed_url();
+		if ( '' === $url ) {
+			return false;
+		}
+
+		$file_info = pathinfo( $url );
+
+		return $infos ? $file_info : $file_info['basename'];
+	}
+
+	/**
+	 * V5: the extra XML header.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'extraHeader' ).
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_extra_header() {
+		self::legacy_notice( __FUNCTION__, "get( 'extraHeader' )" );
+
+		return $this->legacy_rule_or_false( 'extraHeader' );
+	}
+
+	/**
+	 * V5: the XML item wrapper. Use get_item_wrapper().
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_item_wrapper().
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_item_wrapper() {
+		self::legacy_notice( __FUNCTION__, 'get_item_wrapper()' );
+
+		return $this->legacy_rule_or_false( 'itemWrapper' );
+	}
+
+	/**
+	 * V5: the XML items wrapper. Use get_items_wrapper().
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get_items_wrapper().
+	 *
+	 * @return string|false
+	 */
+	public function get_feed_items_wrapper() {
+		self::legacy_notice( __FUNCTION__, 'get_items_wrapper()' );
+
+		return $this->legacy_rule_or_false( 'itemsWrapper' );
+	}
+
+	/**
+	 * V5: the feed's number format.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use CTXFeed\V8\Utility\NumberFormat::resolve( $config ).
+	 *
+	 * @return array{decimals:int, decimal_separator:string, thousand_separator:string}
+	 */
+	public function get_number_format() {
+		self::legacy_notice( __FUNCTION__, 'CTXFeed\V8\Utility\NumberFormat::resolve( $config )' );
+
+		if ( is_callable( array( '\CTXFeed\V8\Utility\NumberFormat', 'resolve' ) ) ) {
+			return \CTXFeed\V8\Utility\NumberFormat::resolve( $this );
+		}
+
+		return array(
+			'decimals'           => 2,
+			'decimal_separator'  => '.',
+			'thousand_separator' => '',
+		);
+	}
+
+	/**
+	 * V5: the shipping country setting.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'shipping_country' ).
+	 *
+	 * @return string|false
+	 */
+	public function get_shipping_country() {
+		self::legacy_notice( __FUNCTION__, "get( 'shipping_country' )" );
+
+		return $this->legacy_rule_or_false( 'shipping_country' );
+	}
+
+	/**
+	 * V5: the tax country setting.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'tax_country' ).
+	 *
+	 * @return string|false
+	 */
+	public function get_tax_country() {
+		self::legacy_notice( __FUNCTION__, "get( 'tax_country' )" );
+
+		return $this->legacy_rule_or_false( 'tax_country' );
+	}
+
+	/**
+	 * V5: the string-replace rules.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'str_replace' ).
+	 *
+	 * @return array|false
+	 */
+	public function get_string_replace() {
+		self::legacy_notice( __FUNCTION__, "get( 'str_replace' )" );
+
+		return $this->legacy_rule_or_false( 'str_replace' );
+	}
+
+	/**
+	 * V5: whether backorder products are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_backorder' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_backorder_product() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_backorder' )" );
+
+		return $this->legacy_flag( 'is_backorder' );
+	}
+
+	/**
+	 * V5: whether products with an empty description are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_emptyDescription' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_empty_description() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_emptyDescription' )" );
+
+		return $this->legacy_flag( 'is_emptyDescription' );
+	}
+
+	/**
+	 * V5: whether products with no image are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_emptyImage' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_empty_image() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_emptyImage' )" );
+
+		return $this->legacy_flag( 'is_emptyImage' );
+	}
+
+	/**
+	 * V5: whether products with no price are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_emptyPrice' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_empty_price() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_emptyPrice' )" );
+
+		return $this->legacy_flag( 'is_emptyPrice' );
+	}
+
+	/**
+	 * V5: whether products with an empty title are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_emptyTitle' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_empty_title() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_emptyTitle' )" );
+
+		return $this->legacy_flag( 'is_emptyTitle' );
+	}
+
+	/**
+	 * V5: whether out-of-stock products are removed.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'is_outOfStock' ).
+	 *
+	 * @return bool
+	 */
+	public function remove_outofstock_product() {
+		self::legacy_notice( __FUNCTION__, "get( 'is_outOfStock' )" );
+
+		return $this->legacy_flag( 'is_outOfStock' );
+	}
+
+	/**
+	 * V5: the hidden-products setting, returned raw as V5 did.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'product_visibility' ).
+	 *
+	 * @return mixed|false
+	 */
+	public function remove_hidden_products() {
+		self::legacy_notice( __FUNCTION__, "get( 'product_visibility' )" );
+
+		$value = $this->get( 'product_visibility' );
+
+		return null === $value ? false : $value;
+	}
+
+	/**
+	 * V5 magic read: `$config->provider` is the `provider` feedrule.
+	 *
+	 * Runs only for names that are not accessible properties, so private
+	 * state (`rules`) is never exposed: it reads the feedrule of that name.
+	 *
+	 * @since 8.0.52
+	 * @deprecated 8.0.16 Use get( 'name' ).
+	 *
+	 * @param string $name Feedrule key.
+	 *
+	 * @return mixed|null Null when the feedrule does not exist.
+	 */
+	public function __get( $name ) {
+		$name = (string) $name;
+		self::legacy_notice( '$' . $name, "get( '" . $name . "' )" );
+
+		$rules = $this->to_array();
+
+		return array_key_exists( $name, $rules ) ? $rules[ $name ] : null;
+	}
+
+	/**
+	 * V5 magic isset: `isset( $config->provider )`.
+	 *
+	 * @since 8.0.52
+	 *
+	 * @param string $name Feedrule key.
+	 *
+	 * @return bool
+	 */
+	public function __isset( $name ) {
+		$rules = $this->to_array();
+
+		return isset( $rules[ (string) $name ] );
 	}
 }

@@ -1,6 +1,19 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.50 =
+* Security: fixed a cross-site request forgery issue on the Manage Feeds page. A crafted link opened by a logged-in administrator could send a request to another part of the site. Reported through Patchstack.
+* New: Google feeds can list related products (related_product) taken from your WooCommerce Upsells and Cross-sells.
+* New: Google popularity_rank can be filled with a 0 to 100 score worked out from your WooCommerce sales.
+* New: Google carrier_shipping attribute for carrier-calculated shipping rates.
+* New: an Image size setting chooses which WordPress image size goes into the feed (the full-size image stays the default).
+* Fix: in Google TSV, CSV and TXT feeds, grouped values (product_detail, shipping, tax and similar) quote each part the way Google expects, so a comma inside a value no longer splits it.
+* Fix: Google item_group_title is sent only on variations, no longer on simple products.
+* Fix: with Easy WooCommerce Discounts active, an empty sale price stays empty instead of repeating the regular price.
+* Fix: feeds set to one variation per product use less memory, and a feed whose product list step fails now shows as failed.
+* Fix: the clean-up after a CTX Feed Pro update runs reliably, and a PHP 8.2+ deprecation notice is gone.
+* Improvement: clicking a main item in the CTX Feed top menu opens its first page, hovering shows its pages, and the menu can be used with the keyboard alone.
+
 = Version 8.0.49 =
 * New: a Custom XML template in the feed type list. With CTX Feed Pro you build your own XML structure (elements, attributes, repeating images and categories, conditions) and preview it for one product before saving.
 * New: the feed log shows how many products the product query found and how many were kept, and warns when none are left, including why when a language plugin left them out.

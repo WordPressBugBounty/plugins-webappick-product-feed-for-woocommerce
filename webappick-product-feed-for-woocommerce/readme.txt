@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.51
+Stable tag: 8.0.52
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,28 +492,22 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.52 =
+* Fix: custom code snippets made for older CTX Feed versions that read feed settings from `$config` in the `woo_feed_filter_product_*` filters work again. If a snippet still fails, only the products it breaks are skipped, and the feed log names the file and line that caused it.
+* Improvement: the Clear Cache, Make Feed and Import Feed buttons look as they did before 8.0.51.
+
 = Version 8.0.51 =
 * Security: hardened Category Mapping. A mapping's channel must be a real channel name, and the category lookup sends its values safely, so a mapping saved by a shop manager can no longer make an administrator's browser send other requests.
 * Fix: Yoast SEO 28.7 and newer is detected again. The Yoast SEO group is back in the attribute list, and the Yoast title, description, canonical URL and primary category reach the feed.
 * New: Manage Feeds shows a small logo for almost every channel instead of its first letter.
 * Improvement: "Open settings" on the "Debug logging is off" notice goes straight to the Debug logging switch.
 * Improvement: the AI assistant page and menu explain how to connect your AI app (ChatGPT, Claude and others) over MCP.
-* Improvement: tidier admin screens: the main menu sits on the right, each page header has one main button, and filters and buttons line up at the same height.
-
-= Version 8.0.50 =
-* Security: fixed a cross-site request forgery issue on the Manage Feeds page. A crafted link opened by a logged-in administrator could send a request to another part of the site. Reported through Patchstack.
-* New: Google feeds can list related products (related_product) taken from your WooCommerce Upsells and Cross-sells.
-* New: Google popularity_rank can be filled with a 0 to 100 score worked out from your WooCommerce sales.
-* New: Google carrier_shipping attribute for carrier-calculated shipping rates.
-* New: an Image size setting chooses which WordPress image size goes into the feed (the full-size image stays the default).
-* Fix: in Google TSV, CSV and TXT feeds, grouped values (product_detail, shipping, tax and similar) quote each part the way Google expects, so a comma inside a value no longer splits it.
-* Fix: Google item_group_title is sent only on variations, no longer on simple products.
-* Fix: with Easy WooCommerce Discounts active, an empty sale price stays empty instead of repeating the regular price.
-* Fix: feeds set to one variation per product use less memory, and a feed whose product list step fails now shows as failed.
-* Fix: the clean-up after a CTX Feed Pro update runs reliably, and a PHP 8.2+ deprecation notice is gone.
-* Improvement: clicking a main item in the CTX Feed top menu opens its first page, hovering shows its pages, and the menu can be used with the keyboard alone.
+* Improvement: tidier admin screens: each page header has one main button, and filters and buttons line up at the same height.
 
 == Upgrade Notice ==
+
+= 8.0.52 =
+Custom code snippets made for older CTX Feed versions that read feed settings work again. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.51 =
 Security hardening for Category Mapping; please update. Also brings back the Yoast SEO values for Yoast 28.7 and newer. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

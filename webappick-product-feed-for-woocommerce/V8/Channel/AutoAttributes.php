@@ -123,7 +123,14 @@ class AutoAttributes {
 			$changed                = true;
 		}
 
-		return $changed ? new Config( $rules ) : $config;
+		if ( ! $changed ) {
+			return $config;
+		}
+
+		// with_rules() keeps where the feed was loaded from, so legacy-hook
+		// code can still ask for the feed's slug and file (CBT-916). A Config
+		// loaded before a mid-request update may predate it.
+		return method_exists( $config, 'with_rules' ) ? $config->with_rules( $rules ) : new Config( $rules );
 	}
 
 	/**
