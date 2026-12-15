@@ -170,6 +170,28 @@ class MigrationServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// One-time upgrade (CBT-918): saved ChatGPT feeds get OpenAI's
+		// Required target_countries + store_country rows (store base
+		// country). Registered after the CBT-712 pass so it runs second.
+		add_action(
+			'woo_feed_plugin_updated',
+			static function () {
+				( new ChatGptFeedMigrator() )->run_geo_fields();
+			}
+		);
+
+		// One-time upgrade sweep (CBT-917): delete V5's autoloaded
+		// `__woo_feed_auto_update_cache_*` batch-state options, which V8
+		// never reads. The sweep flags itself done.
+		add_action(
+			'woo_feed_plugin_updated',
+			static function () {
+				if ( class_exists( LegacyCronCachePurge::class ) ) {
+					( new LegacyCronCachePurge() )->run();
+				}
+			}
+		);
+
 		/**
 		 * Fires after all migration services have been booted and wired.
 		 *

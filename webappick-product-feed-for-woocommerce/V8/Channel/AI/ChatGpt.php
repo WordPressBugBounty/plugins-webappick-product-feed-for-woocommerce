@@ -17,6 +17,7 @@
 namespace CTXFeed\V8\Channel\AI;
 
 use CTXFeed\V8\Channel\AbstractChannel;
+use CTXFeed\V8\Channel\TemplateDefaults;
 
 // Exit if accessed directly.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -84,7 +85,8 @@ class ChatGpt extends AbstractChannel {
 	 * @return string[] Required attribute names.
 	 */
 	public function get_required_attributes(): array {
-		return array( 'is_eligible_search', 'is_eligible_checkout', 'id', 'title', 'description', 'link', 'image_link', 'price', 'availability' );
+		// target_countries + store_country: Required in OpenAI's spec (CBT-918).
+		return array( 'is_eligible_search', 'is_eligible_checkout', 'id', 'title', 'description', 'link', 'image_link', 'price', 'availability', 'target_countries', 'store_country' );
 	}
 
 	/**
@@ -132,6 +134,14 @@ class ChatGpt extends AbstractChannel {
 			'availability'         => array(
 				'type'    => 'attribute',
 				'wc_attr' => 'availability',
+			),
+			'target_countries'     => array(
+				'type'  => 'pattern',
+				'value' => TemplateDefaults::store_country(),
+			),
+			'store_country'        => array(
+				'type'  => 'pattern',
+				'value' => TemplateDefaults::store_country(),
 			),
 		);
 	}

@@ -166,6 +166,30 @@ class TemplateDefaults {
 	}
 
 	/**
+	 * The store's two-letter country code: WooCommerce's base country.
+	 *
+	 * Fills the ChatGPT template's target_countries and store_country rows,
+	 * which OpenAI's product feed spec marks Required (CBT-918). Falls back
+	 * to US when WooCommerce's countries API is not loaded or gives no
+	 * valid ISO 3166-1 alpha-2 code.
+	 *
+	 * @since 8.0.53
+	 *
+	 * @return string Uppercase two-letter country code.
+	 */
+	public static function store_country(): string {
+		$country = '';
+		if ( function_exists( 'WC' ) ) {
+			$wc = WC();
+			if ( is_object( $wc ) && isset( $wc->countries ) && is_object( $wc->countries ) && method_exists( $wc->countries, 'get_base_country' ) ) {
+				$country = Ascii::upper( trim( (string) $wc->countries->get_base_country() ) );
+			}
+		}
+
+		return 1 === preg_match( '/^[A-Z]{2}$/', $country ) ? $country : 'US';
+	}
+
+	/**
 	 * Get default feed configuration for a merchant template.
 	 *
 	 * @since 8.0.0
@@ -10755,7 +10779,8 @@ class TemplateDefaults {
 				'limit'       => array( '', '', '', '', '', '', '', '', '', '' ),
 			),
 			// OpenAI's own product feed format (owner 2026-10-07, CBT-712):
-			// required fields first; listing_has_variations, the weight unit and the
+			// required fields first (target_countries + store_country = the
+			// store's base country, CBT-918); listing_has_variations, the weight unit and the
 			// variant options are filled by ChatGptTransform / the resolver.
 			'chatgpt'                => array(
 				'mattributes' => array(
@@ -10768,6 +10793,8 @@ class TemplateDefaults {
 					'image_url',
 					'availability',
 					'price',
+					'target_countries',
+					'store_country',
 					'sale_price',
 					'group_id',
 					'listing_has_variations',
@@ -10801,6 +10828,8 @@ class TemplateDefaults {
 					'',
 					'',
 					'',
+					'',
+					'',
 				),
 				'type'        => array(
 					'attribute',
@@ -10812,6 +10841,8 @@ class TemplateDefaults {
 					'attribute',
 					'attribute',
 					'attribute',
+					'pattern',
+					'pattern',
 					'attribute',
 					'attribute',
 					'attribute',
@@ -10834,6 +10865,8 @@ class TemplateDefaults {
 					'image',
 					'availability',
 					'price',
+					'',
+					'',
 					'sale_price',
 					'item_group_id',
 					'is_variation',
@@ -10856,6 +10889,8 @@ class TemplateDefaults {
 					'',
 					'',
 					'',
+					self::store_country(),
+					self::store_country(),
 					'',
 					'',
 					'',
@@ -10878,6 +10913,8 @@ class TemplateDefaults {
 					'',
 					'',
 					' ' . self::$currency,
+					'',
+					'',
 					' ' . self::$currency,
 					'',
 					'',
@@ -10900,6 +10937,8 @@ class TemplateDefaults {
 					'1',
 					'1',
 					'6',
+					'1',
+					'1',
 					'6',
 					'1',
 					'1',
@@ -10913,6 +10952,8 @@ class TemplateDefaults {
 					'1',
 				),
 				'limit'       => array(
+					'',
+					'',
 					'',
 					'',
 					'',

@@ -36,6 +36,22 @@ $ctxfeed_drop_event_counts = static function () {
 	delete_option( 'ctxfeed_events_schema_version' );
 	delete_option( 'ctxfeed_events_last_cleared' );
 	delete_transient( 'ctxfeed_events_schema_retry' );
+
+	// V5 auto-update batch state (CBT-917): autoloaded, never read by V8.
+	// Same delete as V8\Migration\LegacyCronCachePurge, inline because the
+	// plugin's classes are not loaded here.
+	$like = $wpdb->esc_like( '__woo_feed_auto_update_cache_' ) . '%';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Uninstall removes the plugin's own leftover options by prefix; the object cache is cleared below.
+	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $like ) );
+	if ( ! empty( $names ) ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Same rows as above, deleted in one query.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like ) );
+		foreach ( $names as $name ) {
+			wp_cache_delete( $name, 'options' );
+		}
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+	}
 };
 
 if ( is_multisite() && function_exists( 'get_sites' ) ) {

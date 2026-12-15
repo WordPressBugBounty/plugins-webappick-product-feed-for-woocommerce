@@ -11,6 +11,12 @@
  * variant_dict) and a weight unit when weight is mapped. Nothing the
  * merchant mapped is removed; the original rules are backed up.
  *
+ * A second one-time pass (CBT-918, 8.0.53) adds target_countries and
+ * store_country — Required in OpenAI's spec, missing from the 8.0.33
+ * template — as Text rows set to the store's base country, to every saved
+ * ChatGPT feed that lacks them. Rows the merchant already has stay as
+ * they are.
+ *
  * Spec: developers.openai.com/commerce/specs/file-upload/products.
  *
  * @package    CTXFeed
@@ -43,6 +49,13 @@ class ChatGptFeedMigrator {
 	 * @var string
 	 */
 	const FLAG_OPTION = 'ctxfeed_chatgpt_openai_migrated_v1';
+
+	/**
+	 * Done flag of the target_countries / store_country pass (CBT-918).
+	 *
+	 * @var string
+	 */
+	const GEO_FLAG_OPTION = 'ctxfeed_chatgpt_geo_fields_v1';
 
 	/**
 	 * Original rules per option name, kept for support/rollback.
@@ -82,9 +95,11 @@ class ChatGptFeedMigrator {
 	 * @param array  $rules    Feed rules.
 	 * @param string $currency Currency for an added price row.
 	 * @param string $seller   Store name for an added seller_name row.
+	 * @param string $country  Country code for added target_countries /
+	 *                         store_country rows; '' = the store's base country.
 	 * @return array{rules:array,changed:bool}
 	 */
-	public static function migrate_rules( array $rules, string $currency, string $seller ): array {
+	public static function migrate_rules( array $rules, string $currency, string $seller, string $country = '' ): array {
 		if ( 'chatgpt' !== ( $rules['provider'] ?? '' ) || ! isset( $rules['mattributes'] ) || ! is_array( $rules['mattributes'] ) ) {
 			return array(
 				'rules'   => $rules,
@@ -150,6 +165,9 @@ class ChatGptFeedMigrator {
 		$add( 'image_url', 'attribute', 'image', '', '', '1' );
 		$add( 'availability', 'attribute', 'availability', '', '', '1' );
 		$add( 'price', 'attribute', 'price', '', '' !== $currency ? ' ' . $currency : '', '6' );
+		$country = '' !== $country ? $country : TemplateDefaults::store_country();
+		$add( 'target_countries', 'pattern', '', $country, '', '1' );
+		$add( 'store_country', 'pattern', '', $country, '', '1' );
 
 		// 3. Variants and the weight unit.
 		$add( 'group_id', 'attribute', 'item_group_id', '', '', '1' );
@@ -163,6 +181,98 @@ class ChatGptFeedMigrator {
 			'rules'   => $rules,
 			'changed' => $changed,
 		);
+	}
+
+	/**
+	 * Add the target_countries and store_country rows a ChatGPT feed lacks
+	 * (pure, CBT-918). Nothing else changes; the stored row shape is kept.
+	 *
+	 * @since 8.0.53
+	 *
+	 * @param array  $rules   Feed rules.
+	 * @param string $country Two-letter country code for the added rows.
+	 * @return array{rules:array,changed:bool}
+	 */
+	public static function add_geo_rows( array $rules, string $country ): array {
+		if ( 'chatgpt' !== ( $rules['provider'] ?? '' ) || ! isset( $rules['mattributes'] ) || ! is_array( $rules['mattributes'] ) ) {
+			return array(
+				'rules'   => $rules,
+				'changed' => false,
+			);
+		}
+
+		$present = array_map(
+			static function ( $n ) {
+				return ProductRepository::strip_dup_suffix( (string) $n );
+			},
+			$rules['mattributes']
+		);
+		$missing = array_values( array_diff( array( 'target_countries', 'store_country' ), $present ) );
+		if ( array() === $missing ) {
+			return array(
+				'rules'   => $rules,
+				'changed' => false,
+			);
+		}
+
+		foreach ( self::ROW_KEYS as $key ) {
+			if ( ! isset( $rules[ $key ] ) || ! is_array( $rules[ $key ] ) ) {
+				$rules[ $key ] = array();
+			}
+			$rules[ $key ] = array_values( $rules[ $key ] );
+		}
+		// Output-type shape: V5 per-row multiselect arrays or plain strings.
+		$as_list = ! empty( $rules['output_type'] ) && is_array( reset( $rules['output_type'] ) );
+		$output  = $as_list ? array( '1' ) : '1';
+
+		foreach ( $missing as $name ) {
+			$rows = count( $rules['mattributes'] );
+			foreach ( self::ROW_KEYS as $key ) {
+				// Keep every row array aligned before appending.
+				$rules[ $key ] = array_pad( $rules[ $key ], $rows, 'output_type' === $key ? $output : '' );
+			}
+			$rules['mattributes'][] = $name;
+			$rules['prefix'][]      = '';
+			$rules['type'][]        = 'pattern';
+			$rules['attributes'][]  = '';
+			$rules['default'][]     = $country;
+			$rules['suffix'][]      = '';
+			$rules['output_type'][] = $output;
+			$rules['limit'][]       = '';
+		}
+
+		return array(
+			'rules'   => $rules,
+			'changed' => true,
+		);
+	}
+
+	/**
+	 * Add target_countries / store_country to every saved ChatGPT feed
+	 * once (CBT-918). Fired on plugin update, after {@see run()}.
+	 *
+	 * @since 8.0.53
+	 * @return int Feeds changed.
+	 */
+	public function run_geo_fields(): int {
+		if ( get_option( self::GEO_FLAG_OPTION ) ) {
+			return 0;
+		}
+
+		$country = TemplateDefaults::store_country();
+		$changed = $this->sweep(
+			static function ( array $rules ) use ( $country ): array {
+				return self::add_geo_rows( $rules, $country );
+			}
+		);
+
+		update_option( self::GEO_FLAG_OPTION, time(), false );
+
+		if ( $changed > 0 ) {
+			Logger::info( sprintf( 'CBT-918: target_countries and store_country (%s) added to %d ChatGPT feed(s); originals kept in %s.', $country, $changed, self::BACKUP_OPTION ) );
+		}
+
+		return $changed;
 	}
 
 	/**
@@ -189,9 +299,33 @@ class ChatGptFeedMigrator {
 
 		$currency = TemplateDefaults::get_currency();
 		$seller   = TemplateDefaults::default_brand();
-		$backups  = get_option( self::BACKUP_OPTION, array() );
-		$backups  = is_array( $backups ) ? $backups : array();
-		$migrated = 0;
+		$country  = TemplateDefaults::store_country();
+		$migrated = $this->sweep(
+			static function ( array $rules ) use ( $currency, $seller, $country ): array {
+				return self::migrate_rules( $rules, $currency, $seller, $country );
+			}
+		);
+
+		update_option( self::FLAG_OPTION, time(), false );
+
+		if ( $migrated > 0 ) {
+			Logger::info( sprintf( 'CBT-712: %d ChatGPT feed(s) moved to OpenAI\'s own product feed format; originals kept in %s.', $migrated, self::BACKUP_OPTION ) );
+		}
+
+		return $migrated;
+	}
+
+	/**
+	 * Apply one rules migration to every saved feed (and its wf_config
+	 * mirror), backing up each feed's original rules once.
+	 *
+	 * @param callable $migrate fn( array $rules ): array{rules:array,changed:bool}.
+	 * @return int Feeds changed.
+	 */
+	private function sweep( callable $migrate ): int {
+		$backups = get_option( self::BACKUP_OPTION, array() );
+		$backups = is_array( $backups ) ? $backups : array();
+		$changed = 0;
 
 		foreach ( $this->feed_option_names() as $option_name ) {
 			$feed = Sanitizer::safe_unserialize( Sanitizer::safe_unserialize( get_option( $option_name ) ) );
@@ -199,7 +333,7 @@ class ChatGptFeedMigrator {
 				continue;
 			}
 
-			$result = self::migrate_rules( $feed['feedrules'], $currency, $seller );
+			$result = $migrate( $feed['feedrules'] );
 			if ( ! $result['changed'] ) {
 				continue;
 			}
@@ -219,16 +353,10 @@ class ChatGptFeedMigrator {
 				update_option( 'wf_config' . $slug, $result['rules'], false );
 			}
 
-			++$migrated;
+			++$changed;
 		}
 
-		update_option( self::FLAG_OPTION, time(), false );
-
-		if ( $migrated > 0 ) {
-			Logger::info( sprintf( 'CBT-712: %d ChatGPT feed(s) moved to OpenAI\'s own product feed format; originals kept in %s.', $migrated, self::BACKUP_OPTION ) );
-		}
-
-		return $migrated;
+		return $changed;
 	}
 
 	/**

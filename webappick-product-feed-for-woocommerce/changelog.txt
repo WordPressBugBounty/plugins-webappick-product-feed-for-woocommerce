@@ -1,6 +1,14 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.51 =
+* Security: hardened Category Mapping. A mapping's channel must be a real channel name, and the category lookup sends its values safely, so a mapping saved by a shop manager can no longer make an administrator's browser send other requests.
+* Fix: Yoast SEO 28.7 and newer is detected again. The Yoast SEO group is back in the attribute list, and the Yoast title, description, canonical URL and primary category reach the feed.
+* New: Manage Feeds shows a small logo for almost every channel instead of its first letter.
+* Improvement: "Open settings" on the "Debug logging is off" notice goes straight to the Debug logging switch.
+* Improvement: the AI assistant page and menu explain how to connect your AI app (ChatGPT, Claude and others) over MCP.
+* Improvement: tidier admin screens: each page header has one main button, and filters and buttons line up at the same height.
+
 = Version 8.0.50 =
 * Security: fixed a cross-site request forgery issue on the Manage Feeds page. A crafted link opened by a logged-in administrator could send a request to another part of the site. Reported through Patchstack.
 * New: Google feeds can list related products (related_product) taken from your WooCommerce Upsells and Cross-sells.

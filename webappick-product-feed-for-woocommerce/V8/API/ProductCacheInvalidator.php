@@ -84,8 +84,27 @@ final class ProductCacheInvalidator {
 	 */
 	const META_HOOKS = array(
 		'added_post_meta',
-		'updated_post_meta',
 		'deleted_post_meta',
+	);
+
+	/**
+	 * Meta keys whose writes never change the picker (CBT-919, HelpScout
+	 * #71212): core's editor heartbeat and old-slug bookkeeping, and the page
+	 * builder's own data. A trailing `*` marks a prefix.
+	 *
+	 * `updated_post_meta` is not hooked at all: a changed value never adds or
+	 * removes a key, and the Filters-tab counts expire on their own 5-minute
+	 * TTL (a normal product save still flushes through PRODUCT_HOOKS).
+	 *
+	 * @since 8.0.53
+	 * @var string[]
+	 */
+	const IGNORED_META_KEYS = array(
+		'_edit_lock',
+		'_edit_last',
+		'_wp_old_*',
+		'_wp_trash_meta_*',
+		'_elementor_*',
 	);
 
 	/**
@@ -94,6 +113,13 @@ final class ProductCacheInvalidator {
 	 * @var bool
 	 */
 	private static $queued_this_request = false;
+
+	/**
+	 * Ignored meta keys for this request (filtered once), or null.
+	 *
+	 * @var string[]|null
+	 */
+	private static $ignored_meta_keys = null;
 
 	/**
 	 * Register the product hooks and the async flush handler.
@@ -115,7 +141,7 @@ final class ProductCacheInvalidator {
 		// Meta written straight to a product (bridge plugins, importers,
 		// custom code) — the picker's post-meta group must learn the new key.
 		foreach ( self::META_HOOKS as $hook ) {
-			add_action( $hook, array( __CLASS__, 'on_post_meta_change' ), 10, 2 );
+			add_action( $hook, array( __CLASS__, 'on_post_meta_change' ), 10, 3 );
 		}
 
 		// "Clear Cache" on an object-cache install: the SQL bulk delete in
@@ -130,12 +156,16 @@ final class ProductCacheInvalidator {
 	 * @since 8.0.25
 	 * @param int|int[] $meta_id   Meta row id(s) — unused, hook signature.
 	 * @param int       $object_id Post ID the meta belongs to.
+	 * @param string    $meta_key  Meta key (CBT-919; empty when a caller passes only two args).
 	 * @return void
 	 */
-	public static function on_post_meta_change( $meta_id, $object_id ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- hook signature.
+	public static function on_post_meta_change( $meta_id, $object_id, $meta_key = '' ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- hook signature.
 		// Cheapest exit first: a request already holding a queued flush
 		// needs no post-type lookup at all.
 		if ( self::$queued_this_request ) {
+			return;
+		}
+		if ( is_string( $meta_key ) && '' !== $meta_key && self::is_ignored_meta_key( $meta_key ) ) {
 			return;
 		}
 		$type = get_post_type( (int) $object_id );
@@ -144,6 +174,42 @@ final class ProductCacheInvalidator {
 		}
 
 		self::on_product_change();
+	}
+
+	/**
+	 * Whether a meta key is housekeeping that never changes the picker.
+	 *
+	 * @since 8.0.53
+	 *
+	 * @param string $meta_key Meta key.
+	 * @return bool
+	 */
+	private static function is_ignored_meta_key( string $meta_key ): bool {
+		if ( null === self::$ignored_meta_keys ) {
+			/**
+			 * Filter the product meta keys whose add/delete does NOT refresh
+			 * CTX Feed's admin caches. A trailing `*` marks a prefix.
+			 *
+			 * @since 8.0.53
+			 *
+			 * @param string[] $keys Keys and prefixes.
+			 */
+			$keys                    = apply_filters( 'ctxfeed_cache_invalidation_ignored_meta_keys', self::IGNORED_META_KEYS );
+			self::$ignored_meta_keys = is_array( $keys ) ? array_values( array_filter( $keys, 'is_string' ) ) : self::IGNORED_META_KEYS;
+		}
+
+		foreach ( self::$ignored_meta_keys as $ignored ) {
+			if ( '*' === substr( $ignored, -1 ) ) {
+				$prefix = substr( $ignored, 0, -1 );
+				if ( '' !== $prefix && 0 === strpos( $meta_key, $prefix ) ) {
+					return true;
+				}
+			} elseif ( $ignored === $meta_key ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -258,5 +324,6 @@ final class ProductCacheInvalidator {
 	 */
 	public static function reset_request_state(): void {
 		self::$queued_this_request = false;
+		self::$ignored_meta_keys   = null;
 	}
 }

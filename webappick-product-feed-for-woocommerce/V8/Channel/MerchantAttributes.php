@@ -2594,8 +2594,8 @@ class MerchantAttributes {
 				11 => array(
 					'optionGroup' => 'Markets & Setup-only Fields',
 					'options'     => array(
-						'target_countries'   => 'Destination countries (requires setup)',
-						'store_country'      => 'Store country (requires setup)',
+						'target_countries'   => 'Destination countries',
+						'store_country'      => 'Store country',
 						'size_system'        => 'Sizing system (requires setup)',
 						'marketplace_seller' => 'Marketplace name (requires setup)',
 					),

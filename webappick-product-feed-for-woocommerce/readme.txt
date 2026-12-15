@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.52
+Stable tag: 8.0.53
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,19 +492,19 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.53 =
+* Fix: ChatGPT feeds include the two fields OpenAI requires, `target_countries` and `store_country`, set to your WooCommerce store country. Saved ChatGPT feeds get them once on update; change the value in the feed if you sell to another country.
+* Fix: opening or editing products (and page builders such as Elementor saving their own data) no longer makes CTX Feed refresh its admin cache every few seconds. New fields added to products still appear in the attribute list right away.
+* Improvement: leftover batch data from CTX Feed versions before 8.0 is removed on update and on uninstall. On large stores this was loaded on every page.
+
 = Version 8.0.52 =
 * Fix: custom code snippets made for older CTX Feed versions that read feed settings from `$config` in the `woo_feed_filter_product_*` filters work again. If a snippet still fails, only the products it breaks are skipped, and the feed log names the file and line that caused it.
 * Improvement: the Clear Cache, Make Feed and Import Feed buttons look as they did before 8.0.51.
 
-= Version 8.0.51 =
-* Security: hardened Category Mapping. A mapping's channel must be a real channel name, and the category lookup sends its values safely, so a mapping saved by a shop manager can no longer make an administrator's browser send other requests.
-* Fix: Yoast SEO 28.7 and newer is detected again. The Yoast SEO group is back in the attribute list, and the Yoast title, description, canonical URL and primary category reach the feed.
-* New: Manage Feeds shows a small logo for almost every channel instead of its first letter.
-* Improvement: "Open settings" on the "Debug logging is off" notice goes straight to the Debug logging switch.
-* Improvement: the AI assistant page and menu explain how to connect your AI app (ChatGPT, Claude and others) over MCP.
-* Improvement: tidier admin screens: each page header has one main button, and filters and buttons line up at the same height.
-
 == Upgrade Notice ==
+
+= 8.0.53 =
+ChatGPT feeds get the required target_countries and store_country fields, and CTX Feed stops loading old pre-8.0 data and refreshing its cache on every product edit. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.52 =
 Custom code snippets made for older CTX Feed versions that read feed settings work again. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
