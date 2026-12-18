@@ -221,11 +221,24 @@ class FacebookTransform implements TransformInterface {
 			$attr_parts[] = $this->attribute_label( (string) $attr_name, $product ) . ': ' . $this->attribute_value_name( (string) $attr_name, (string) $attr_value );
 		}
 
-		if ( ! empty( $attr_parts ) ) {
-			$description .= ' — ' . implode( ', ', $attr_parts );
-		}
+		$text = empty( $attr_parts ) ? '' : ' — ' . implode( ', ', $attr_parts );
 
-		return $description;
+		/**
+		 * Filter the variation text appended to a Facebook / Meta description.
+		 *
+		 * Runs after `woo_feed_filter_product_description`, so this is the
+		 * place to change or remove the appended text. Return '' to append
+		 * nothing.
+		 *
+		 * @since 8.0.54
+		 *
+		 * @param string      $text    Appended text, e.g. " — Color: Red, Size: L".
+		 * @param string[]    $parts   The "Label: Value" pairs.
+		 * @param \WC_Product $product The variation.
+		 */
+		$text = apply_filters( 'ctxfeed_facebook_variation_attributes_text', $text, $attr_parts, $product );
+
+		return is_string( $text ) ? $description . $text : $description;
 	}
 
 	/**
@@ -241,7 +254,7 @@ class FacebookTransform implements TransformInterface {
 	 * @return string
 	 */
 	private function attribute_label( string $attr_name, \WC_Product $product ): string {
-		$taxonomy = 0 === strpos( $attr_name, 'attribute_' ) ? substr( $attr_name, 10 ) : $attr_name;
+		$taxonomy = self::attribute_taxonomy( $attr_name );
 		if ( function_exists( 'wc_attribute_label' ) ) {
 			$label = (string) wc_attribute_label( $taxonomy, $product );
 			if ( '' !== $label && $label !== $taxonomy ) {
@@ -267,7 +280,7 @@ class FacebookTransform implements TransformInterface {
 	 * @return string
 	 */
 	private function attribute_value_name( string $attr_name, string $attr_value ): string {
-		$taxonomy = 0 === strpos( $attr_name, 'attribute_' ) ? substr( $attr_name, 10 ) : $attr_name;
+		$taxonomy = self::attribute_taxonomy( $attr_name );
 		if ( 0 !== strpos( $taxonomy, 'pa_' ) || ! function_exists( 'get_term_by' ) || ! function_exists( 'taxonomy_exists' ) || ! taxonomy_exists( $taxonomy ) ) {
 			return $attr_value;
 		}
@@ -275,9 +288,36 @@ class FacebookTransform implements TransformInterface {
 		$memo_key = $taxonomy . '|' . $attr_value;
 		if ( ! isset( $this->term_names[ $memo_key ] ) ) {
 			$term                          = get_term_by( 'slug', $attr_value, $taxonomy );
-			$this->term_names[ $memo_key ] = ( $term instanceof \WP_Term && '' !== (string) $term->name ) ? (string) $term->name : $attr_value;
+			$this->term_names[ $memo_key ] = ( $term instanceof \WP_Term && '' !== (string) $term->name ) ? (string) $term->name : rawurldecode( $attr_value );
 		}
 		return $this->term_names[ $memo_key ];
+	}
+
+	/**
+	 * Taxonomy name of a variation attribute key.
+	 *
+	 * WooCommerce keys variation attributes by sanitize_title(), which
+	 * percent-encodes a non-Latin name (`attribute_pa_%d8%a7…`), while the
+	 * taxonomy is registered decoded (`pa_اللون`). Decode, so the taxonomy,
+	 * its label and its terms are found (CBT-922). Latin keys are unchanged.
+	 * A taxonomy that is registered only under the encoded name (another
+	 * plugin, an old import) keeps its encoded name, as before.
+	 *
+	 * @since 8.0.54
+	 *
+	 * @param string $attr_name Variation attribute key.
+	 * @return string
+	 */
+	private static function attribute_taxonomy( string $attr_name ): string {
+		$taxonomy = 0 === strpos( $attr_name, 'attribute_' ) ? substr( $attr_name, 10 ) : $attr_name;
+		if ( false === strpos( $taxonomy, '%' ) ) {
+			return $taxonomy;
+		}
+		$decoded = rawurldecode( $taxonomy );
+		if ( function_exists( 'taxonomy_exists' ) && ! taxonomy_exists( $decoded ) && taxonomy_exists( $taxonomy ) ) {
+			return $taxonomy;
+		}
+		return $decoded;
 	}
 
 	/**
