@@ -137,6 +137,23 @@ class GroupedAttributeBuilder {
 	private $strict_groups = array();
 
 	/**
+	 * Nested groups written as INDEXED columns in delimited formats.
+	 *
+	 * Structure: provider => [ wrapper => [ list sub_element_name, ... ] ]
+	 *
+	 * Meta's CSV gives each part of each instance its own column,
+	 * `product_disclosures[0].content`, `product_disclosures[1].content`, …
+	 * instead of one joined cell, so these groups are never collapsed. The
+	 * listed subs hold several values: a JSON array cell in CSV
+	 * (`["US-CA","US-NY"]`), one repeated child element per value in XML
+	 * (CBT-841).
+	 *
+	 * @since 8.0.55
+	 * @var array<string,array<string,string[]>>
+	 */
+	private $indexed_groups = array();
+
+	/**
 	 * Delimited groups written with a NAMED header, per provider.
 	 *
 	 * Structure: provider => [ group_name, ... ]
@@ -350,9 +367,10 @@ class GroupedAttributeBuilder {
 			$present_counts[ $wrapper ] = count( $seen_subs );
 		}
 
-		$strict = isset( $this->strict_groups[ $provider ] ) ? $this->strict_groups[ $provider ] : array();
+		$strict    = isset( $this->strict_groups[ $provider ] ) ? $this->strict_groups[ $provider ] : array();
+		$list_subs = isset( $this->indexed_groups[ $provider ] ) ? $this->indexed_groups[ $provider ] : array();
 
-		$flush_bucket = static function ( $wrapper ) use ( &$group_buckets, &$result, $strict ) {
+		$flush_bucket = static function ( $wrapper ) use ( &$group_buckets, &$result, $strict, $list_subs ) {
 			if ( empty( $group_buckets[ $wrapper ] ) ) {
 				return;
 			}
@@ -368,6 +386,19 @@ class GroupedAttributeBuilder {
 					if ( ! isset( $block[ $required ] ) ) {
 						return;
 					}
+				}
+			}
+
+			// List parts (Meta disclosure jurisdictions): one child element
+			// per value (CBT-841). Numeric entries render without a wrapper.
+			foreach ( $list_subs[ $wrapper ] ?? array() as $sub ) {
+				if ( ! array_key_exists( $sub, $block ) ) {
+					continue;
+				}
+				$parts = self::list_parts( $block[ $sub ] );
+				unset( $block[ $sub ] );
+				foreach ( $parts as $part ) {
+					$block[] = array( $sub => $part );
 				}
 			}
 
@@ -537,6 +568,8 @@ class GroupedAttributeBuilder {
 	 * @return string[] Collapsed attribute list.
 	 */
 	public function collapse_delimited_headers( array $mattributes, string $provider ): array {
+		$mattributes = $this->index_delimited_headers( $mattributes, $provider );
+
 		$member_to_group  = $this->delimited_member_lookup( $provider );
 		$member_to_joined = $this->joined_member_lookup( $provider );
 
@@ -570,6 +603,98 @@ class GroupedAttributeBuilder {
 		}
 
 		return $collapsed;
+	}
+
+	/**
+	 * Name indexed-group member columns `{wrapper}[N].{sub}` (CBT-841).
+	 *
+	 * A member that repeats a part already seen starts the next instance,
+	 * the same pairing the XML builder uses, so the columns line up with
+	 * the positional row values.
+	 *
+	 * @since 8.0.55
+	 *
+	 * @param array  $mattributes Mapped merchant attribute names.
+	 * @param string $provider    Channel provider slug.
+	 * @return array
+	 */
+	private function index_delimited_headers( array $mattributes, string $provider ): array {
+		if ( empty( $this->indexed_groups[ $provider ] ) ) {
+			return $mattributes;
+		}
+
+		$member_of = array();
+		foreach ( array_keys( $this->indexed_groups[ $provider ] ) as $wrapper ) {
+			foreach ( $this->nested_groups[ $provider ][ $wrapper ] ?? array() as $member => $sub ) {
+				$member_of[ $member ] = array( $wrapper, $sub );
+			}
+		}
+
+		$index = array();
+		$seen  = array();
+		foreach ( $mattributes as $i => $attribute ) {
+			$base = ProductRepository::strip_dup_suffix( (string) $attribute );
+			if ( ! isset( $member_of[ $base ] ) ) {
+				continue;
+			}
+
+			list( $wrapper, $sub ) = $member_of[ $base ];
+			if ( ! isset( $index[ $wrapper ] ) ) {
+				$index[ $wrapper ] = 0;
+				$seen[ $wrapper ]  = array();
+			} elseif ( isset( $seen[ $wrapper ][ $sub ] ) ) {
+				++$index[ $wrapper ];
+				$seen[ $wrapper ] = array();
+			}
+			$seen[ $wrapper ][ $sub ] = true;
+
+			$mattributes[ $i ] = $wrapper . '[' . $index[ $wrapper ] . '].' . $sub;
+		}
+
+		return $mattributes;
+	}
+
+	/**
+	 * Indexed-group list subs as member attr → true, for one provider.
+	 *
+	 * @since 8.0.55
+	 *
+	 * @param string $provider Channel provider slug.
+	 * @return array<string,array{0:string,1:string}> member attr → [ wrapper, sub ].
+	 */
+	private function indexed_list_members( string $provider ): array {
+		$list = array();
+		foreach ( $this->indexed_groups[ $provider ] ?? array() as $wrapper => $subs ) {
+			foreach ( $this->nested_groups[ $provider ][ $wrapper ] ?? array() as $member => $sub ) {
+				if ( in_array( $sub, $subs, true ) ) {
+					$list[ $member ] = array( $wrapper, $sub );
+				}
+			}
+		}
+		return $list;
+	}
+
+	/**
+	 * Split a list value: a JSON array, a PHP list or comma-separated text.
+	 *
+	 * @since 8.0.55
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string[] Non-empty trimmed parts.
+	 */
+	private static function list_parts( $value ): array {
+		if ( is_string( $value ) ) {
+			$decoded = json_decode( trim( $value ), true );
+			$value   = is_array( $decoded ) ? $decoded : explode( ',', $value );
+		}
+
+		$parts = array();
+		foreach ( (array) $value as $part ) {
+			if ( is_scalar( $part ) && '' !== trim( (string) $part ) ) {
+				$parts[] = trim( (string) $part );
+			}
+		}
+		return $parts;
 	}
 
 	/**
@@ -637,6 +762,17 @@ class GroupedAttributeBuilder {
 
 		$member_to_group  = $this->delimited_member_lookup( $provider );
 		$member_to_joined = $this->joined_member_lookup( $provider );
+
+		// Indexed-group list parts (Meta disclosure jurisdictions): a JSON
+		// array cell, empty when there are none (CBT-841).
+		foreach ( $this->indexed_list_members( $provider ) as $member => $_where ) {
+			foreach ( $product_data as $attr => $value ) {
+				if ( ProductRepository::strip_dup_suffix( (string) $attr ) === $member ) {
+					$parts                 = self::list_parts( $value );
+					$product_data[ $attr ] = empty( $parts ) ? '' : (string) wp_json_encode( $parts );
+				}
+			}
+		}
 
 		if ( empty( $member_to_group ) && empty( $member_to_joined ) ) {
 			return $product_data;
@@ -1049,6 +1185,9 @@ class GroupedAttributeBuilder {
 
 		$lookup = array();
 		foreach ( $this->nested_groups[ $provider ] as $wrapper => $members ) {
+			if ( isset( $this->indexed_groups[ $provider ][ $wrapper ] ) ) {
+				continue;
+			}
 			$group = preg_replace( '/^g:/', '', (string) $wrapper );
 			foreach ( array_keys( $members ) as $member ) {
 				$lookup[ $member ] = $group;
@@ -1074,6 +1213,9 @@ class GroupedAttributeBuilder {
 
 		$groups = array();
 		foreach ( $this->nested_groups[ $provider ] as $wrapper => $members ) {
+			if ( isset( $this->indexed_groups[ $provider ][ $wrapper ] ) ) {
+				continue;
+			}
 			$group            = preg_replace( '/^g:/', '', (string) $wrapper );
 			$groups[ $group ] = array_keys( $members );
 		}
@@ -1436,7 +1578,20 @@ class GroupedAttributeBuilder {
 			'video'                        => array(
 				'video' => 'url',
 			),
+			// Meta direct checkout (CBT-841): one <product_disclosures> block
+			// per disclosure; map the parts again for the next one (##N).
+			'product_disclosures'          => array(
+				'product_disclosure_content'       => 'content',
+				'product_disclosure_title'         => 'title',
+				'product_disclosure_jurisdictions' => 'jurisdictions',
+			),
 		);
+
+		// A disclosure without its content is rejected by Meta: leave it out.
+		$this->strict_groups['facebook'] = array( 'product_disclosures' => array( 'content' ) );
+
+		// CSV: product_disclosures[N].content / .title / .jurisdictions columns.
+		$this->indexed_groups['facebook'] = array( 'product_disclosures' => array( 'jurisdictions' ) );
 
 		// Meta CSV spec: ONE additional_image_link column, up to 20 URLs
 		// comma-joined. images_N therefore collapse into a single

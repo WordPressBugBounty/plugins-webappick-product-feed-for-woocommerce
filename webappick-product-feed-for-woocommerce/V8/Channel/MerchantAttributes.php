@@ -544,6 +544,17 @@ class MerchantAttributes {
 						'return_policy_info'           => 'Return Policy Info [return_policy_info]',
 					),
 				),
+				// Meta direct checkout (CBT-841). Map the three disclosure parts
+				// once per disclosure (up to 20); content is the required part.
+				8 => array(
+					'optionGroup' => 'Direct Checkout',
+					'options'     => array(
+						'native_commerce'                  => 'Native Commerce [native_commerce]',
+						'product_disclosure_content'       => 'Product Disclosure > Content [product_disclosures.content]',
+						'product_disclosure_title'         => 'Product Disclosure > Title [product_disclosures.title]',
+						'product_disclosure_jurisdictions' => 'Product Disclosure > Jurisdictions [product_disclosures.jurisdictions]',
+					),
+				),
 			),
 			'google_dynamic_ads'     => array(
 				1 => array(

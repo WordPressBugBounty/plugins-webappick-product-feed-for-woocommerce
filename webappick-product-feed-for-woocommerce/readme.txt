@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.54
+Stable tag: 8.0.55
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,17 +492,22 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.55 =
+* New: Facebook feeds can send the Meta direct checkout fields. Pick Native Commerce and Product Disclosure (content, title and jurisdictions) from the new Direct Checkout group in the attribute list. XML feeds get one product_disclosures block per disclosure, and CSV feeds get Meta's numbered columns such as `product_disclosures[0].content`.
+* Fix: String Replace (CTX Feed Pro) keeps each rule's Plain text or Pattern (regex) mode when you reopen a saved feed and save it again. Before, the mode was lost and the rule ran in the old automatic mode.
+* Fix: when two attributes in the String Replace list have the same name, the list shows their group or key so you can tell them apart.
+* Fix: on sites that use Plain permalinks, Export Config, Download Log, saving a Category Mapping row and Check for updates no longer fail with a "not found" error.
+* Fix: the Performance dashboard records feed runs again on sites updated from older versions. The missing file size column is added the next time you open the admin.
+
 = Version 8.0.54 =
 * Fix: Facebook feeds show the attribute name and value in the variation text when the attribute has a non-Latin name (for example Arabic or Cyrillic), instead of encoded text such as `%d8%a3`. Developers can change or remove that text with the new `ctxfeed_facebook_variation_attributes_text` filter.
 * Fix: the Category Mapping editor lists your store categories on sites that use Plain permalinks.
 * Fix: the Lifetime SAVE badge on the Premium page rounds to the nearest percent, the same as webappick.com.
 
-= Version 8.0.53 =
-* Fix: ChatGPT feeds include the two fields OpenAI requires, `target_countries` and `store_country`, set to your WooCommerce store country. Saved ChatGPT feeds get them once on update; change the value in the feed if you sell to another country.
-* Fix: opening or editing products (and page builders such as Elementor saving their own data) no longer makes CTX Feed refresh its admin cache every few seconds. New fields added to products still appear in the attribute list right away.
-* Improvement: leftover batch data from CTX Feed versions before 8.0 is removed on update and on uninstall. On large stores this was loaded on every page.
-
 == Upgrade Notice ==
+
+= 8.0.55 =
+Adds the Meta direct checkout fields to Facebook feeds and fixes String Replace modes, Plain permalink downloads and the Performance dashboard. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.54 =
 Fixes the Facebook variation text for non-Latin attribute names and the Category Mapping editor on Plain permalinks. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

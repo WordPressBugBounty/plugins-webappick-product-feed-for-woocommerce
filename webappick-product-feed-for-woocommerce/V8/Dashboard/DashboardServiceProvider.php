@@ -39,10 +39,14 @@ class DashboardServiceProvider extends ServiceProvider {
 	/**
 	 * Schema version for database migration tracking.
 	 *
+	 * Bump it whenever createTable() or create_alerts_table() changes, so
+	 * existing sites run dbDelta once more. 1.1.0 re-runs it on sites whose
+	 * metrics table lacks file_size_bytes (CBT-920).
+	 *
 	 * @since 8.0.0
 	 * @var string
 	 */
-	private const SCHEMA_VERSION = '1.0.0';
+	private const SCHEMA_VERSION = '1.1.0';
 
 	/**
 	 * Register dashboard services into the container.
