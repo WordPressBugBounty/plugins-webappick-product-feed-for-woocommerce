@@ -49,6 +49,14 @@ class DashboardServiceProvider extends ServiceProvider {
 	private const SCHEMA_VERSION = '1.1.0';
 
 	/**
+	 * Transient set for a day after CREATE TABLE failed, so dbDelta is not
+	 * re-run on every admin page (HelpScout #71481).
+	 *
+	 * @since 8.0.56
+	 */
+	private const SCHEMA_RETRY_TRANSIENT = 'ctxfeed_dashboard_schema_retry';
+
+	/**
 	 * Register dashboard services into the container.
 	 *
 	 * Phase 1: Binds factories — no cross-module resolution here.
@@ -267,23 +275,77 @@ class DashboardServiceProvider extends ServiceProvider {
 	public function maybe_migrate_schema(): void {
 		$current_version = get_option( 'ctxfeed_dashboard_schema_version', '' );
 
-		if ( self::SCHEMA_VERSION === $current_version ) {
-			return;
-		}
-
 		// A stale persistent-cache copy would re-run dbDelta on every admin
 		// request: update_option() never refreshes it (CBT-853).
-		if ( self::SCHEMA_VERSION === FreshOption::verify( 'ctxfeed_dashboard_schema_version', $current_version ) ) {
+		$up_to_date = self::SCHEMA_VERSION === $current_version
+			|| self::SCHEMA_VERSION === FreshOption::verify( 'ctxfeed_dashboard_schema_version', $current_version );
+
+		if ( $up_to_date ) {
+			// The tables can vanish after they were created (a database
+			// restore or migration, a cleanup plugin) while the stored
+			// version still says they exist; nothing then recreated them and
+			// every feed run logged "table doesn't exist" (HelpScout #71481).
+			// Two SHOW TABLES at most once a day. The check time is an
+			// autoloaded option, so an ordinary admin request (heartbeat
+			// included) costs no query; a write that finds the table
+			// missing resets it for an immediate repair.
+			$last_check = (int) get_option( MetricsStorage::TABLES_CHECKED_OPTION, 0 );
+			if ( $last_check > time() - DAY_IN_SECONDS ) {
+				return;
+			}
+			update_option( MetricsStorage::TABLES_CHECKED_OPTION, time(), true );
+			if ( $this->tables_exist() ) {
+				return;
+			}
+		} elseif ( get_transient( self::SCHEMA_RETRY_TRANSIENT ) ) {
+			// Creating failed earlier today (e.g. no CREATE privilege):
+			// don't run dbDelta on every admin page.
 			return;
 		}
 
+		// Never fatal an admin request over dashboard tables: a missing or
+		// half-loaded wp-admin/includes/upgrade.php (or a DB layer that
+		// throws) just means "retry tomorrow", as EventStore does.
+		try {
+			$storage = Container::get_instance()->resolve( 'dashboard.metrics_storage' );
+			$storage->createTable();
+
+			// Create alerts table.
+			$this->create_alerts_table();
+
+			// Store the version only when both tables really exist, so a
+			// failed CREATE is retried (once a day) instead of being recorded
+			// as done.
+			if ( $this->tables_exist() ) {
+				update_option( 'ctxfeed_dashboard_schema_version', self::SCHEMA_VERSION );
+				delete_transient( self::SCHEMA_RETRY_TRANSIENT );
+				update_option( MetricsStorage::TABLES_CHECKED_OPTION, time(), true );
+				return;
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e ); // Retried tomorrow; the dashboard reads stay empty meanwhile.
+		}
+		set_transient( self::SCHEMA_RETRY_TRANSIENT, 1, DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Whether the metrics and alerts tables both exist.
+	 *
+	 * @since 8.0.56
+	 *
+	 * @return bool
+	 */
+	private function tables_exist(): bool {
+		global $wpdb;
+
+		MetricsStorage::reset_table_memo();
 		$storage = Container::get_instance()->resolve( 'dashboard.metrics_storage' );
-		$storage->createTable();
-
-		// Create alerts table.
-		$this->create_alerts_table();
-
-		update_option( 'ctxfeed_dashboard_schema_version', self::SCHEMA_VERSION );
+		if ( ! $storage->tableExists() ) {
+			return false;
+		}
+		$alerts = $wpdb->prefix . 'ctxfeed_alerts';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Existence check of the plugin-owned table, at most once a day; a cached answer would hide a dropped table.
+		return $alerts === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $alerts ) ) );
 	}
 
 	/**

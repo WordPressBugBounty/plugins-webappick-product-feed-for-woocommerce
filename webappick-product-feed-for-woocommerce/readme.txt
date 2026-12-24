@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.55
+Stable tag: 8.0.56
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,6 +492,10 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.56 =
+* Fix: if the Performance dashboard's database table goes missing (for example after a database restore, a site migration or a cleanup plugin), CTX Feed creates it again the next time you open the admin after a feed run. Until then feeds are generated as usual and the error log no longer fills up with "table doesn't exist" messages.
+* Compatibility: tested with WooCommerce 11.4.
+
 = Version 8.0.55 =
 * New: Facebook feeds can send the Meta direct checkout fields. Pick Native Commerce and Product Disclosure (content, title and jurisdictions) from the new Direct Checkout group in the attribute list. XML feeds get one product_disclosures block per disclosure, and CSV feeds get Meta's numbered columns such as `product_disclosures[0].content`.
 * Fix: String Replace (CTX Feed Pro) keeps each rule's Plain text or Pattern (regex) mode when you reopen a saved feed and save it again. Before, the mode was lost and the rule ran in the old automatic mode.
@@ -499,12 +503,10 @@ If your feed fails to generate:
 * Fix: on sites that use Plain permalinks, Export Config, Download Log, saving a Category Mapping row and Check for updates no longer fail with a "not found" error.
 * Fix: the Performance dashboard records feed runs again on sites updated from older versions. The missing file size column is added the next time you open the admin.
 
-= Version 8.0.54 =
-* Fix: Facebook feeds show the attribute name and value in the variation text when the attribute has a non-Latin name (for example Arabic or Cyrillic), instead of encoded text such as `%d8%a3`. Developers can change or remove that text with the new `ctxfeed_facebook_variation_attributes_text` filter.
-* Fix: the Category Mapping editor lists your store categories on sites that use Plain permalinks.
-* Fix: the Lifetime SAVE badge on the Premium page rounds to the nearest percent, the same as webappick.com.
-
 == Upgrade Notice ==
+
+= 8.0.56 =
+Restores the Performance dashboard when its database table is missing, and is tested with WooCommerce 11.4. Back up your site, update CTX Feed first, then CTX Feed Pro.
 
 = 8.0.55 =
 Adds the Meta direct checkout fields to Facebook feeds and fixes String Replace modes, Plain permalink downloads and the Performance dashboard. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.

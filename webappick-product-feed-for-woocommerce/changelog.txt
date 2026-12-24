@@ -1,6 +1,11 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.54 =
+* Fix: Facebook feeds show the attribute name and value in the variation text when the attribute has a non-Latin name (for example Arabic or Cyrillic), instead of encoded text such as `%d8%a3`. Developers can change or remove that text with the new `ctxfeed_facebook_variation_attributes_text` filter.
+* Fix: the Category Mapping editor lists your store categories on sites that use Plain permalinks.
+* Fix: the Lifetime SAVE badge on the Premium page rounds to the nearest percent, the same as webappick.com.
+
 = Version 8.0.53 =
 * Fix: ChatGPT feeds include the two fields OpenAI requires, `target_countries` and `store_country`, set to your WooCommerce store country. Saved ChatGPT feeds get them once on update; change the value in the feed if you sell to another country.
 * Fix: opening or editing products (and page builders such as Elementor saving their own data) no longer makes CTX Feed refresh its admin cache every few seconds. New fields added to products still appear in the attribute list right away.

@@ -36,6 +36,10 @@ $ctxfeed_drop_event_counts = static function () {
 	delete_option( 'ctxfeed_events_schema_version' );
 	delete_option( 'ctxfeed_events_last_cleared' );
 	delete_transient( 'ctxfeed_events_schema_retry' );
+	// Dashboard table check bookkeeping (HelpScout #71481). The metrics and
+	// alerts tables and their schema version are kept, as before.
+	delete_option( 'ctxfeed_dashboard_tables_checked' );
+	delete_transient( 'ctxfeed_dashboard_schema_retry' );
 
 	// V5 auto-update batch state (CBT-917): autoloaded, never read by V8.
 	// Same delete as V8\Migration\LegacyCronCachePurge, inline because the
