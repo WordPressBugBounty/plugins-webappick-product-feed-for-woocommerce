@@ -362,12 +362,12 @@ class TemplateInfo {
 				),
 			), // Bing.
 			'pricespy'                          => array(
-				'link'           => 'https://pricespy.co.nz/info/register-and-feature-your-shop--i10',
-				'feed_file_type' => array( 'TXT' ),
+				'link'           => 'https://developer.prisjakt.nu/docs/sections/for-shops/offer-inventory/feeds/offer/formats/prisjakt_csv',
+				'feed_file_type' => array( 'CSV', 'TXT' ),
 			), // PriceSpy.
 			'prisjakt'                          => array(
-				'link'           => 'https://www.prisjakt.nu/info/registrera-och-profilera-din-butik--i10',
-				'feed_file_type' => array( 'TXT' ),
+				'link'           => 'https://developer.prisjakt.nu/docs/sections/for-shops/offer-inventory/feeds/offer/formats/prisjakt_csv',
+				'feed_file_type' => array( 'CSV', 'TXT' ),
 			), // Prisjakt.
 			'idealo'                            => array(
 				'link'           => 'https://connect.idealo.de/import/en/csv/#_attributes_documentation',

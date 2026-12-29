@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.56
+Stable tag: 8.0.57
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,18 +492,17 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.57 =
+* Fix: new Prisjakt and PriceSpy feeds send the real stock status. Before, the stock column carried the product condition, so every product was sent as "new". New feeds also have a separate condition column, prices with the currency (for example `1299.50 SEK`) and the column names from Prisjakt's feed format, and they use CSV by default (TXT still works). Saved feeds do not change by themselves: open the feed, click Load template defaults and save it.
+
 = Version 8.0.56 =
 * Fix: if the Performance dashboard's database table goes missing (for example after a database restore, a site migration or a cleanup plugin), CTX Feed creates it again the next time you open the admin after a feed run. Until then feeds are generated as usual and the error log no longer fills up with "table doesn't exist" messages.
 * Compatibility: tested with WooCommerce 11.4.
 
-= Version 8.0.55 =
-* New: Facebook feeds can send the Meta direct checkout fields. Pick Native Commerce and Product Disclosure (content, title and jurisdictions) from the new Direct Checkout group in the attribute list. XML feeds get one product_disclosures block per disclosure, and CSV feeds get Meta's numbered columns such as `product_disclosures[0].content`.
-* Fix: String Replace (CTX Feed Pro) keeps each rule's Plain text or Pattern (regex) mode when you reopen a saved feed and save it again. Before, the mode was lost and the rule ran in the old automatic mode.
-* Fix: when two attributes in the String Replace list have the same name, the list shows their group or key so you can tell them apart.
-* Fix: on sites that use Plain permalinks, Export Config, Download Log, saving a Category Mapping row and Check for updates no longer fail with a "not found" error.
-* Fix: the Performance dashboard records feed runs again on sites updated from older versions. The missing file size column is added the next time you open the admin.
-
 == Upgrade Notice ==
+
+= 8.0.57 =
+New Prisjakt and PriceSpy feeds send the real stock status. If you already have one, open it, click Load template defaults and save. Back up your site and update CTX Feed first, then CTX Feed Pro.
 
 = 8.0.56 =
 Restores the Performance dashboard when its database table is missing, and is tested with WooCommerce 11.4. Back up your site, update CTX Feed first, then CTX Feed Pro.

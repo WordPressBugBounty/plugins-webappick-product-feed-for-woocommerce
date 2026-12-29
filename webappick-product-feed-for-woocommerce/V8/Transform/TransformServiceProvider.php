@@ -55,6 +55,7 @@ class TransformServiceProvider extends ServiceProvider {
 	 * - transform.admarkt:          Admarkt-specific formatting.
 	 * - transform.google_review:    Google Product Review feed formatting.
 	 * - transform.trovaprezzi:      Trovaprezzi-specific formatting.
+	 * - transform.prisjakt:         Prisjakt / PriceSpy availability spelling.
 	 * - transform.pipeline:         Pipeline orchestrator (populated during boot).
 	 *
 	 * @since 8.0.0
@@ -223,6 +224,13 @@ class TransformServiceProvider extends ServiceProvider {
 		);
 
 		$container->register(
+			'transform.prisjakt',
+			function () {
+				return new PrisjaktTransform();
+			} 
+		);
+
+		$container->register(
 			'transform.reddit',
 			function () {
 				return new RedditTransform();
@@ -344,6 +352,7 @@ class TransformServiceProvider extends ServiceProvider {
 			$container->resolve( 'transform.admarkt' ),
 			$container->resolve( 'transform.google_review' ),
 			$container->resolve( 'transform.trovaprezzi' ),
+			$container->resolve( 'transform.prisjakt' ),
 			$container->resolve( 'transform.reddit' ),
 			$container->resolve( 'transform.chatgpt' ),
 			$container->resolve( 'transform.x' ),
