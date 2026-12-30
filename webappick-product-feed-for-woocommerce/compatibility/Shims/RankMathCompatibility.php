@@ -338,10 +338,17 @@ class RankMathCompatibility {
 			return $canonical_url;
 		}
 
-		$post_canonical_url = get_post_meta( $product->get_id(), 'rank_math_canonical_url', true );
+		// A variation link opens the parent product's page, so its canonical
+		// is the parent's, without `?attribute_…` (CBT-930).
+		$product_id = $product->get_id();
+		if ( $product->is_type( 'variation' ) && $product->get_parent_id() ) {
+			$product_id = $product->get_parent_id();
+		}
+
+		$post_canonical_url = get_post_meta( $product_id, 'rank_math_canonical_url', true );
 
 		if ( empty( $post_canonical_url ) ) {
-			$post_canonical_url = get_the_permalink( $product->get_id() );
+			$post_canonical_url = get_the_permalink( $product_id );
 		}
 
 		if ( is_array( $post_canonical_url ) ) {

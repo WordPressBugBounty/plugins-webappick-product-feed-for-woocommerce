@@ -5,7 +5,7 @@ Tags: woocommerce, product feed, google shopping, facebook Catalog, google listi
 Requires at least: 6.6
 Tested Up To: 7.2
 Requires PHP: 7.4
-Stable tag: 8.0.57
+Stable tag: 8.0.58
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -492,14 +492,17 @@ If your feed fails to generate:
 
 == Changelog ==
 
+= Version 8.0.58 =
+* Fix: the Canonical URL of a variation is the parent product's link again, without the `?attribute_...` part. Since 8.0.0 it was the variation's own link. The product link itself still opens the chosen variation.
+* Fix: the Canonical URL [RankMath SEO] attribute does the same for variations when you have not set a canonical URL in Rank Math. A canonical URL you set yourself is still used.
+
 = Version 8.0.57 =
 * Fix: new Prisjakt and PriceSpy feeds send the real stock status. Before, the stock column carried the product condition, so every product was sent as "new". New feeds also have a separate condition column, prices with the currency (for example `1299.50 SEK`) and the column names from Prisjakt's feed format, and they use CSV by default (TXT still works). Saved feeds do not change by themselves: open the feed, click Load template defaults and save it.
 
-= Version 8.0.56 =
-* Fix: if the Performance dashboard's database table goes missing (for example after a database restore, a site migration or a cleanup plugin), CTX Feed creates it again the next time you open the admin after a feed run. Until then feeds are generated as usual and the error log no longer fills up with "table doesn't exist" messages.
-* Compatibility: tested with WooCommerce 11.4.
-
 == Upgrade Notice ==
+
+= 8.0.58 =
+Variations send the parent product's link as their canonical URL again, also with Rank Math. Back up your site, update CTX Feed first, then CTX Feed Pro, and regenerate your feeds.
 
 = 8.0.57 =
 New Prisjakt and PriceSpy feeds send the real stock status. If you already have one, open it, click Load template defaults and save. Back up your site and update CTX Feed first, then CTX Feed Pro.

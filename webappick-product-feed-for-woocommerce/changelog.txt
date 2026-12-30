@@ -1,6 +1,10 @@
 CTX Feed — changelog archive
 The most recent releases are listed in readme.txt; this file carries the full history.
 
+= Version 8.0.56 =
+* Fix: if the Performance dashboard's database table goes missing (for example after a database restore, a site migration or a cleanup plugin), CTX Feed creates it again the next time you open the admin after a feed run. Until then feeds are generated as usual and the error log no longer fills up with "table doesn't exist" messages.
+* Compatibility: tested with WooCommerce 11.4.
+
 = Version 8.0.55 =
 * New: Facebook feeds can send the Meta direct checkout fields. Pick Native Commerce and Product Disclosure (content, title and jurisdictions) from the new Direct Checkout group in the attribute list. XML feeds get one product_disclosures block per disclosure, and CSV feeds get Meta's numbered columns such as `product_disclosures[0].content`.
 * Fix: String Replace (CTX Feed Pro) keeps each rule's Plain text or Pattern (regex) mode when you reopen a saved feed and save it again. Before, the mode was lost and the rule ran in the old automatic mode.

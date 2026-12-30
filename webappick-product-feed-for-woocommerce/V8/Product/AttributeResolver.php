@@ -931,11 +931,20 @@ class AttributeResolver {
 
 			// V5 attribute: `canonical_link` — permalink with a V5-specific
 			// filter so canonical-URL rewriters (SEO plugins, hreflang shims)
-			// can transform it independently of the plain link. V5 ProductInfo.php:540-548.
+			// can transform it independently of the plain link. A variation
+			// uses the parent product's URL: a canonical URL carries no
+			// `?attribute_…` parameters (CBT-929). V5 ProductInfo.php:529-540.
 			case 'canonical_link':
+				$canonical_link = $product->get_permalink();
+				if ( $product->is_type( 'variation' ) ) {
+					$parent_prod = ProductMemo::get( (int) $product->get_parent_id() );
+					if ( $parent_prod ) {
+						$canonical_link = $parent_prod->get_permalink();
+					}
+				}
 				return apply_filters(
 					'woo_feed_filter_product_canonical_link',
-					$product->get_permalink(),
+					$canonical_link,
 					$product,
 					$config
 				);
